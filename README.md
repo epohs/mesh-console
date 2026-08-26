@@ -41,6 +41,42 @@ uv init
 uv sync
 ```
 
+### Running it over SSH
+
+This is the normal way to use it: the console runs on the machine the collector runs
+on, and you reach it from wherever you are. Nothing is exposed to the web.
+
+One thing to set up on the machine you connect *from*, because the symptom is
+misleading rather than obvious:
+
+```
+# ~/.ssh/config
+Host your-pi
+  SendEnv COLORTERM
+```
+
+`COLORTERM` is what a program uses to decide the terminal can take 24-bit colour, and
+it is an environment variable rather than part of the pty request, so it does not
+cross an SSH hop on its own — macOS forwards only `LANG` and `LC_*` by default. The
+far end also has to accept it, which most `sshd_config`s already do via
+`AcceptEnv LANG LC_* COLORTERM`.
+
+Without it, this console still runs and still looks colourful, which is the
+misleading part: [Rich](https://rich.readthedocs.io) falls back to the 16-colour
+ANSI palette and every colour is quantised to the nearest of those sixteen. The
+palette in `mesh_console/ui/theme.py` is chosen in OKLCH with contrasts and hue
+distances worked out to a couple of decimal places, and none of that survives the
+trip — colours that were picked to be distinguishable can land on the *same* ANSI
+slot and render identically. To check:
+
+```
+.venv/bin/python -c "from rich.console import Console; print(Console(force_terminal=True).color_system)"
+```
+
+Run that over your SSH session. It should say `truecolor`. If it says `standard` or
+`256`, the variable is not arriving, and what you are looking at is not the palette
+this program ships.
+
 <!-- TODO(seam): config section in the shape of README.md:57-69. DB_PATH points at the
      collector's database and is opened read-only. -->
 

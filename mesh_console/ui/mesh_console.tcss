@@ -5,10 +5,18 @@
  *
  * **Colours are this suite's palette, not Textual's.** They come from
  * mesh_console/ui/theme.py, which carries RxOnly's own web palette converted out
- * of oklch() — so `$rx-text-muted` here is `--color-text-muted` there, same
+ * of oklch() — so `$rx-accent-node` here is `--color-accent-node` there, same
  * value. The two interfaces show one archive and are meant to look like it.
  * `$rx-*` is the palette; the plain Textual tokens ($surface, $block-cursor-*)
  * are the ones it is right to let the framework derive.
+ *
+ * **Two entries break that on purpose and only in the dark palette**:
+ * `$rx-text-primary` and `$rx-text-muted` are brighter here than on the web,
+ * because a terminal renders the same value thinner than a browser does and this
+ * one is read over SSH in the dark. theme.py's note has the reasoning, the ceiling
+ * (`$rx-link`, which body text must not close on) and the numbers. **Every
+ * contrast figure quoted in this file is a dark-palette figure unless it says
+ * otherwise, and the dark ones moved when those two did** — restated 2026-08-26.
  *
  * Vertical space follows the same source. RxOnly's sidebar sets
  * `gap: var(--space-lg)` between its channels panel and its nodes panel and
@@ -479,7 +487,7 @@ ChannelItem.unread {
  * outright. So the name above it turned dark and the timestamp stayed a dim teal.
  *
  * It was the least legible thing on either mark and had been on the cursor all along:
- * muted on the full bar is 3.47:1 in the dark palette and **1.18:1 in the light one**,
+ * muted on the full bar is 2.42:1 in the dark palette and **1.18:1 in the light one**,
  * where the two colours very nearly meet. Both marks are named here rather than only
  * the new one, because the fault is the same fault and fixing half of it would have
  * left the reader's own cursor row as the illegible case.
@@ -570,7 +578,7 @@ ChannelItem.unread {
  * there.
  *
  * The glyph is `$rx-text-secondary` rather than RxOnly's `--color-text-muted`, and the
- * chip is why: muted on this fill is 1.84:1 in the dark palette, which is a mark you
+ * chip is why: muted on this fill is 2.65:1 in the dark palette, which is a mark you
  * cannot find. RxOnly's button is transparent until hovered, so its muted glyph sits
  * on the field and reads fine there. Secondary manages 9.17:1 dark and 3.45:1 light on
  * the chip, and is this stylesheet's colour for chrome that labels without shouting.
@@ -750,8 +758,8 @@ ChannelItem.unread {
  *
  * **`$rx-text-secondary` rather than `$rx-text-muted`, and the band is why.** Muted is
  * the right colour for metadata sitting on the page — a timestamp, a last-seen line —
- * and it is 2.4:1 there by design, the same recession RxOnly gives the same elements.
- * On this fill it was **1.84:1 in the dark palette and 2.35:1 in the light one**: the
+ * and it is 3.44:1 there by design, the same recession RxOnly gives the same elements.
+ * On this fill it was **2.65:1 in the dark palette and 2.35:1 in the light one**: the
  * worst contrast anywhere in the interface, on the one line that is not metadata at
  * all but an instruction the reader is meant to act on.
  *
@@ -830,14 +838,14 @@ MessageItem {
  *
  * It was `$rx-link` for one commit — 8.33:1, the colour `primary` and therefore the
  * sidebar's own row cursor derive from — and is `$rx-text-primary`, **the colour of the
- * message text itself**, at Jason's pick between those two. 4.79:1 in the dark palette
+ * message text itself**, at Jason's pick between those two. 5.69:1 in the dark palette
  * and 3.36:1 in the light one, which is the trade: a third less contrast than
  * `$rx-link` in the dark, half again more in the light, where `$rx-link` is one fixed
  * value that never inverted and only ever managed 2.19:1. A mark in the text's own
  * colour also reads as belonging to the message rather than to the framework.
  *
  * **One strength, where `$rx-link` had two, and the hue is what forced it.** 50% of
- * this colour over the page is 1.97:1 — within touching distance of the 1.13 that
+ * this colour over the page is 2.16:1 — within touching distance of the 1.13 that
  * started all this — so a fainter unfocused variant could not be had in blue without
  * reintroducing the fault. It is not needed either: the focus rule under the
  * breadcrumbs answers "does this pane have the keyboard" on its own now, which is the
@@ -853,7 +861,7 @@ MessageItem {
  * **Not a background, and that reasoning still holds.** A message is several lines
  * of header, reply bar, text and pills, each coloured against the page it sits on,
  * and none of them was picked to sit on a lifted band. `$rx-text-primary` over the
- * band was 1.74:1 dark and 1.54:1 light, against the 4.4:1 and 4.8:1 the same text
+ * band was 1.46:1 dark and 1.54:1 light, against the 5.69:1 and 3.36:1 the same text
  * gets over the page. An edge costs the text nothing.
  */
 
@@ -877,10 +885,14 @@ MessageItem {
   text-style: none;
 }
 
-/* The header and the reply bar are `--color-text-muted`, which in this palette is
- * a genuinely dim teal rather than a percentage of the foreground. That is the
+/* The header and the reply bar are `$rx-text-muted`, which in this palette is a
+ * genuinely dim teal rather than a percentage of the foreground. That is the
  * point: the metadata around a message should recede from its text the way it
- * does on the web.
+ * does on the web — and it still recedes after the 2026-08-26 lift, though by less
+ * than it did: 0.122 from the message text in OKLab, where the pair was 0.162.
+ * Both moved, muted by more, so the gap narrowed; 0.122 is still comfortably past
+ * the ~0.10 this palette treats as the floor for two runs that mean different
+ * things.
  *
  * The header is a `Horizontal` — RxOnly's `.message-header` is
  * `display: flex; justify-content: space-between`, and this is the same two ends

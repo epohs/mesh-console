@@ -151,6 +151,25 @@ NODE_LIST_IDLE_SECONDS = 30.0
 # the next page is fetched.
 PAGE_TRIGGER_DISTANCE = 3
 
+# How much of a channel stays loaded, in pages, once the reader has walked past
+# that much of it. Every message in the window is a mounted widget, and every
+# mounted widget is paid for again on the next keystroke — relayout, the render
+# diff, the read line's walk over the row spans, the anchor's scan for the row at
+# the top of the pane. None of that is proportional to what the reader can see;
+# all of it is proportional to what has been loaded, so a window that only grows
+# makes a channel slower the longer somebody reads it. Measured on this Mac at
+# 20k messages: twelve pages back took a cursor key from 99ms to 286ms, and the
+# CPU inside that from 38ms to 228ms.
+#
+# **Four is chosen so the trim is never the thing the reader is looking at.** A
+# page arrives at the edge they are standing on and is trimmed from the other
+# one, three pages away — further than either trigger zone can reach, so nothing
+# that is removed was on screen, under the cursor, or holding the anchor. The
+# cursors to page it back are already kept, so a trimmed edge is a fetch away and
+# `has_more_older`/`has_more_newer` say so; expressed in pages rather than in
+# messages, the margin holds whatever PAGE_SIZE is set to.
+WINDOW_PAGE_CAP = 4
+
 # How close to the end of the node list the reader has to *scroll* before the next
 # page is fetched, in lines. The web's is `scrollHeight - 100` (nodes.js:346) — 100
 # pixels against a 36-pixel row, a shade under three rows. A node row here is three
@@ -3392,6 +3411,68 @@ class MeshConsoleApp(App):
 
 
 
+  def trim_window(self, *, from_newest: bool) -> bool:
+    """Give back the far edge of the window once it has grown past the cap.
+
+    **A page is fetched at the edge the reader walked to and given back at the
+    other one**, so the loaded window is bounded by `WINDOW_PAGE_CAP` however far
+    somebody reads. What that buys is in the constant's own comment; what it costs
+    is one fetch for a reader who turns around and walks back over ground they have
+    already covered, which is the direction nobody reads in.
+
+    Trimmed to the cap rather than by a page, so the size is an invariant rather
+    than an oscillation: the window is at most four pages after every load, which
+    is what makes the per-keypress cost flat instead of merely bounded.
+
+    **What makes the far edge the safe one to cut is where the pagers fire from**,
+    and it is worth writing down because it is an argument about callers rather than
+    anything visible here. `load_older` and `load_newer` have two triggers each, and
+    all four ask where the reader is: the selection within `PAGE_TRIGGER_DISTANCE`
+    rows of an edge, or the pane within `MESSAGE_SCROLL_TRIGGER_LINES` of it. The
+    third caller, `absorb_newer`, runs only with `has_more_newer` down, which is the
+    live end being on screen. So a page never arrives at an edge the reader is not
+    already standing on, and the opposite edge — three pages away — is never what
+    they are looking at, holding the cursor on, or anchored to. A caller that
+    prepended a page under a reader parked at the *newest* edge would break that,
+    and would be the one arrangement in which this cuts where they are looking.
+
+    **Raising the edge flag is the whole of what makes this safe to page back
+    from.** `has_more_older`/`has_more_newer` are what the pagers gate on, what the
+    status line reports and what `messages_fully_read` and the bottom-of-the-channel
+    branch of `mark_read_from_viewport` ask before they decide the reader is up to
+    date — so a trimmed edge has to be a raised flag in the same statement, or the
+    console goes on believing it holds a channel it has just given part of back.
+    The cursor beside it is taken from the message now at that edge, which is what
+    `fetch_message_page` would have handed back for the same row.
+
+    One thing genuinely changes for the reader, and it is the right way round: a
+    reader paged far enough back now has `has_more_newer` raised, so a message
+    arriving is announced on the status line instead of being spliced in below
+    them. That is what `poll_messages` already says it does for a reader
+    who has paged back — it was only ever true for one who had paged back *and*
+    reloaded, because until now the window kept its grip on the live end forever.
+
+    Returns whether anything was dropped, because the caller has one thing to put
+    back afterwards: see `reseat_read_row`.
+    """
+    cap = self.page_size * WINDOW_PAGE_CAP
+    if len(self.messages) <= cap:
+      return False
+
+    if from_newest:
+      self.messages = self.messages[:cap]
+      self.newest_cursor = db.cursor_of(self.messages[-1])
+      self.has_more_newer = True
+    else:
+      self.messages = self.messages[-cap:]
+      self.oldest_cursor = db.cursor_of(self.messages[0])
+      self.has_more_older = True
+
+    return True
+
+
+
+
   async def load_older(self) -> None:
     """Prepend the previous page, keeping the cursor on the same message."""
     if self.is_loading or not self.has_more_older or self.oldest_cursor is None:
@@ -3437,10 +3518,26 @@ class MeshConsoleApp(App):
       # page, as the channel jumping and settling.
       with self.batch_update():
         self.messages = older + self.messages
+        # Before the rebuild, so the rows are derived once from the window that
+        # is being kept rather than derived and then thrown away.
+        trimmed = self.trim_window(from_newest=True)
         self.rebuild_rows()
         await self.render_rows()
 
         self.restore_cursor(held)
+        # The one thing a trim moves that nothing else on this path owns: the
+        # marker naming the read position is now below the window, so the row it
+        # resolved to is gone.
+        #
+        # **`mark_read_from_viewport` reaches the same repair and gets there first
+        # in practice**, because `restore_viewport` scrolls and the scroll watcher
+        # calls it — which is also why no test in `test_window_cap.py` can tell the
+        # two apart, and that file says so. This is kept because the other route is
+        # borrowed rather than owned: this method never calls
+        # `mark_read_from_viewport`, and an anchor that fails to resolve is a load
+        # that scrolls nothing and therefore repairs nothing.
+        if trimmed:
+          self.reseat_read_row()
         # After the selection, so it wins: setting an index scrolls the list to
         # show it, which would otherwise undo this.
         self.restore_viewport(anchor)
@@ -3516,13 +3613,22 @@ class MeshConsoleApp(App):
       # The same paint-holding batch as `load_older`, same reason.
       with self.batch_update():
         self.messages = self.messages + newer
+        # The mirror of `load_older`'s trim, and the reason it is safe here too is
+        # that every caller of this method is a reader at the newest edge: the two
+        # triggers fire on the cursor and the scroll approaching it, and
+        # `absorb_newer` runs only when `has_more_newer` is down, which is the
+        # live end being on screen. The oldest page is nowhere near any of them.
+        trimmed = self.trim_window(from_newest=False)
         self.rebuild_rows()
         await self.render_rows()
 
         # Appending cannot move anything by itself, but absorbing can: a reaction
         # in the arriving page attaches to a message above the viewport and takes
-        # a row away from underneath it.
+        # a row away from underneath it. A trim moves everything, by the number of
+        # rows it gave back — which is why both of these are named by message.
         self.restore_cursor(held)
+        if trimmed:
+          self.reseat_read_row()
         self.restore_viewport(anchor)
 
     finally:
@@ -4739,16 +4845,56 @@ class MeshConsoleApp(App):
       self.positions_dirty = True
       self.clear_unread_through(marker)
 
-    # **Where the reader has read to is the stored position, not what is on screen
-    # now**, and the difference shows the moment they scroll back up: the viewport
-    # says the read line is over row six again, and `ReadPositions` — which refuses
-    # to move backwards — still says row thirteen, correctly, because scrolling back
-    # over something does not unread it. Taking the row from the position rather than
-    # from `reached` is also what survives a page arriving, since prepending shifts
-    # every index and a message id is the one name that does not move.
+    self.reseat_read_row()
+
+
+
+
+  def reseat_read_row(self) -> None:
+    """Put `read_row` back on the row holding the stored read position.
+
+    **Where the reader has read to is the stored position, not what is on screen
+    now**, and the difference shows the moment they scroll back up: the viewport
+    says the read line is over row six again, and `ReadPositions` — which refuses
+    to move backwards — still says row thirteen, correctly, because scrolling back
+    over something does not unread it. Taking the row from the position rather than
+    from `reached` is also what survives a page arriving, since prepending shifts
+    every index and a message id is the one name that does not move.
+
+    **A trim is where that name stops being in the window**, which is why this is a
+    method the two loaders can call rather than the last three lines of
+    `mark_read_from_viewport`. That version answered a message it could not find
+    with the row number it already held — which after a trim is a number into the
+    list as it was *before* the trim, the one answer that is certainly wrong. What
+    is right is the edge the marker went off: everything still loaded is older than
+    a position past the newest loaded message, so the last row is as far as the
+    reader has read, and everything still loaded is newer than a position before
+    the oldest, so the first row is.
+
+    The old fallback survives for the case it was actually written for. A marker
+    naming a message *inside* the loaded range that no longer has a row is the
+    collector having pruned it out from under a position this process still holds,
+    and there the number already in hand is the best answer available.
+    """
+    if not self.rows:
+      return
+
+    scope, key = self.current_scope()
     position = self.positions.get(scope, key)
-    if position:
-      self.set_read_row(self.row_of_message.get(position["message_id"], self.read_row))
+    if not position:
+      return
+
+    index = self.row_of_message.get(position["message_id"])
+    if index is None:
+      cursor = (position["rx_time"], position["id"])
+      if cursor > db.cursor_of(self.messages[-1]):
+        index = len(self.rows) - 1
+      elif cursor < db.cursor_of(self.messages[0]):
+        index = 0
+      else:
+        index = self.read_row
+
+    self.set_read_row(index)
 
 
 

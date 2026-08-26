@@ -5383,29 +5383,44 @@ class MeshConsoleApp(App):
   def poll_hidden(self, now: float) -> None:
     """The whole of what a poll owes while something is on top of the main screen.
 
-    **Two reads in place of eleven and a full redraw** — a meta lookup and the node
-    row it names — and neither is read for what it says. Nothing here consumes the
-    local node it fetches; what is wanted is whether it can be fetched at all. Without
+    **One statement in place of eleven and a full redraw**, and it is not read for
+    what it says. What is wanted is whether the archive can be read at all. Without
     a read of some kind an
     archive that has gone away looks exactly like a healthy one for as long as the
     viewer is up — `self.conn` is only ever cleared by a read that fails, so nothing
     would retry the connection and the banner would still be absent at the moment the
     stack came back down, which is precisely when a reader is looking for it.
 
-    None is an ambiguous answer here and `self.conn` is what disambiguates it: an
-    archive whose collector has not yet named the attached device answers None with
-    the connection perfectly intact, and that is not a failure. `self.read` drops the
+    **The probe is `data_version` rather than the local node, because of what the
+    local node could not answer.** `fetch_local_node` is a meta lookup and the node
+    row it names, two statements, and None was an ambiguous answer to both of them:
+    an archive whose collector has not yet named the attached device answers None with
+    the connection perfectly intact, and that is not a failure. Telling the two apart
+    meant consulting `self.conn` — `self.read` drops the
     connection on its way out of a failed read and nothing else in this class does,
-    so the connection being gone is the failure, and the None is not.
+    so the connection being gone is the failure, and the None is not. A PRAGMA cannot
+    come back None with the connection intact, so the ambiguity is gone rather than
+    disambiguated, and one statement does what two did. The `self.conn` test below
+    stays because it is the failure signal the rest of this class is written against,
+    not because it is still needed to tell two kinds of None apart.
 
-    **A swapped device or a rebuilt database is deliberately not handled here.** The
-    probe would see it — the identity is in the row it just read — and acting on it
+    **A swapped device or a rebuilt database is deliberately not handled here**, and
+    since the swap the probe does not even carry the evidence: the version moves for
+    a swap, because a swap is written to the archive, but what it moved to is read
+    and thrown away. Acting on it
     would mean a notification nobody is looking at and a drop back to a dashboard
     nobody can see. Leaving `known_local_node_id` untouched is what keeps it
     noticeable instead: the first visible poll after the stack comes down compares
     against the device from before the viewer was ever opened, finds the change
     sitting there waiting, and does the whole of `check_for_state_change` at the
     moment there is somebody to tell.
+
+    **Which is why nothing here writes `archive_version`, and that is load-bearing in
+    a way it was not before the swap.** The value this reads is exactly the one a
+    visible poll compares against, so remembering it would make the first poll after
+    the stack comes down a quiet one — and a quiet poll draws nothing, which is the
+    precise opposite of what the paragraph above promises. Everything that arrived
+    while the viewer was up would wait for the message after it.
 
     Read positions are still flushed. They are not view work — a poll behind the
     viewer is the only thing that would ever persist what was marked read just before
@@ -5414,7 +5429,7 @@ class MeshConsoleApp(App):
     if self.hidden_since is None:
       self.hidden_since = now
 
-    self.read(db.fetch_local_node)
+    self.read(db.data_version)
     if self.conn is None:
       self.record_poll_failure()
       return

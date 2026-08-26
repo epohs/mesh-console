@@ -12,11 +12,12 @@ that stylesheet is `$rx-text-muted` here, same value. When one moves, move the
 other; the comment beside each entry is the source it was converted from, so the
 check is mechanical rather than a matter of taste.
 
-**Three roles have no counterpart in the web interface**, because RxOnly has
+**Four roles have no counterpart in the web interface**, because RxOnly has
 nothing that plays them: the accent bar on a message this device sent, a failed
-send, and the connection banner. Those are derived rather than borrowed — same
-lightness band and the same modest chroma as the palette, so they read as part of
-it. They are marked `derived` below.
+send, the connection banner, and a node's short name standing beside its id in the
+log viewer. Those are derived rather than borrowed — same lightness band and the
+same modest chroma as the palette, so they read as part of it. They are marked
+`derived` below.
 
 Not mirrored, and deliberately: RxOnly stripes odd rows in its lists with
 `color-mix(in oklch, var(--color-bg-surface-alt) 25%, transparent)`. Textual's CSS
@@ -42,6 +43,7 @@ DARK_PALETTE = {
   "rx-text-muted":      "#1A5466",  # --color-text-muted      oklch(0.4172 0.0654 222.5)
   "rx-link":            "#6EB1BD",  # --color-link            oklch(72% 0.07 210)
   "rx-accent-node":     "#EDB442",  # --color-accent-node     oklch(0.8029 0.1422 81.12)
+  "rx-accent-node-dim": "#9C8254",  # derived  oklch(0.62 0.07  81.12) — see the note below
   "rx-accent-channel":  "#C23126",  # --color-accent-channel  oklch(0.5385 0.1835 29.03)
   "rx-outbound":        "#46B68C",  # derived  oklch(0.70 0.12  165)
   "rx-warning":         "#F2823B",  # derived  oklch(0.72 0.16  50) — see the note below
@@ -61,6 +63,7 @@ LIGHT_PALETTE = {
   "rx-text-muted":      "#779FAE",  # --color-text-muted        oklch(0.6795 0.0489 222.5)
   "rx-link":            "#6EB1BD",  # --color-link              oklch(72% 0.07 210)
   "rx-accent-node":     "#A4770F",  # --color-accent-node       oklch(0.60 0.12 81.12)
+  "rx-accent-node-dim": "#B09462",  # derived  oklch(0.68 0.075 81.12) — see the note below
   "rx-accent-channel":  "#D75749",  # --color-accent-channel    oklch(0.6202 0.1641 29.03)
   "rx-outbound":        "#0A9068",  # derived  oklch(0.58 0.12  165)
   "rx-warning":         "#C46016",  # derived  oklch(0.60 0.15  50) — see the note below
@@ -103,6 +106,27 @@ LIGHT_PALETTE = {
 # That is still well clear, the two levels are also told apart by the word inside the
 # brackets, and the light entry buys back some legibility on the way — 3.55:1 against
 # `rx-bg-surface` where the old amber managed 3.16:1.
+
+# `rx-accent-node-dim` is `rx-accent-node` with the volume down, and it exists for
+# exactly one run: the short name the collector puts after a node id in the tidy log,
+# the `(96cf)` in `Node !ccc696cf (96cf)`. Same hue in both themes — 81.12, this
+# suite's word for "a node" — at about half the chroma and a lightness that steps
+# toward the page rather than away from it. So it is recognisably the node colour and
+# recognisably not the id's own, which is the whole job: the pair is one node named
+# twice and the id is the half that should be the anchor.
+#
+# It is derived rather than borrowed because RxOnly never puts a name beside an id —
+# `.node-link` there is a name *or* an id, one run, and it takes the accent whole.
+#
+# **The lightness moves in opposite directions between the two themes, and that is
+# the point of having two entries rather than one.** Dark goes down from the accent
+# (0.8029 → 0.62) and light goes *up* (0.60 → 0.68), because receding means toward
+# the surface and the surfaces are at opposite ends. The light value is the one that
+# needed care: at 2.46:1 against `rx-bg-surface` it sits in the same band as
+# `rx-text-muted`'s 2.43:1, where two of the alternatives tried were dimmer than the
+# muted colour they were replacing — 2.11:1 and 1.90:1, the second of those in the
+# neighbourhood of the 1.69:1 fault that got `rx-accent-node`'s light entry retuned
+# in August. Dark is 5.42:1.
 
 # `rx-on-accent` is the text colour that sits on the row cursor, and it is dark in
 # both palettes rather than inverting like everything else. That is because the

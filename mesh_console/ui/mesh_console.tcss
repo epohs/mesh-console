@@ -1358,12 +1358,27 @@ LogViewerScreen {
  * thing to learn for a distinction the shape already makes.
  *
  * `--name` is the short name the collector puts after an id — the `(96cf)` in
- * `Node !ccc696cf (96cf)` — and it takes the same muted colour for the same
- * reason. Everywhere else in this interface a node *name* is the `$rx-accent-node`
- * yellow of its id, and here it deliberately is not: the two runs are one node
- * named twice, side by side, and giving the second the first's colour turns a
- * nine-character anchor into a sixteen-character one. The id is the column; the
- * name is there for when you want to know which node the column is pointing at.
+ * `Node !ccc696cf (96cf)`. **It shared `--record`'s muted colour until 2026-08-26,
+ * and what was wrong with that is whose colour the muted one is.** It is the
+ * timestamp's: the run the eye is meant to skip. A short name is not metadata about
+ * the line, it is the node the line is *about*, named a second time — so dimming it
+ * to the dimmest thing in the viewer put a third dim run in the middle of a bright
+ * one, and a column of them down the pane read as clutter rather than as recession.
+ * Jason's, having looked at a pane of them.
+ *
+ * So it takes `$rx-accent-node-dim`: the node yellow's own hue at about half its
+ * chroma, stepped toward the surface rather than away from it. **It is still not
+ * `$rx-accent-node` itself, and the original reason for that is untouched** — the
+ * two runs are one node named twice, side by side, and giving the second the
+ * first's colour turns a nine-character anchor into a sixteen-character one. The id
+ * is the column; the name is there for when you want to know which node the column
+ * is pointing at. Dimming the hue rather than leaving it is what lets the pair read
+ * as one thing with a loud half and a quiet half instead of as two things.
+ *
+ * The light entry moves the *other* way from the dark one — see theme.py, where
+ * both the direction and the contrast floor it had to clear are written down. Three
+ * of the four candidates tried were dimmer on a light page than the muted colour
+ * they were replacing, which is the fault this palette has already had once.
  *
  * `--channel` is the channel a message arrived on, at the head of a traffic line,
  * in `$rx-accent-channel` — the same red `#channels > ChannelItem` gives a
@@ -1384,7 +1399,7 @@ LogViewerScreen {
 #log-stream > .log-stream--tag        { color: $rx-accent-node; }
 #log-stream > .log-stream--self       { color: $rx-link; }
 #log-stream > .log-stream--node       { color: $rx-accent-node; }
-#log-stream > .log-stream--name       { color: $rx-text-muted; }
+#log-stream > .log-stream--name       { color: $rx-accent-node-dim; }
 #log-stream > .log-stream--record     { color: $rx-text-muted; }
 #log-stream > .log-stream--record-new { color: $rx-text-muted; text-style: bold; }
 #log-stream > .log-stream--channel    { color: $rx-accent-channel; }

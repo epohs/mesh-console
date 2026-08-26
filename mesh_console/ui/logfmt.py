@@ -195,17 +195,69 @@ _STAMPED_MARKER = re.compile(r"[ ]+(\[[^\[\]\s]+\])[ ]+(?=\S)")
 # what catches all three and whatever the library prints next.
 NODE_ID = re.compile(r"(?<![0-9A-Za-z])!([0-9a-fA-F]{8})(?![0-9A-Za-z])")
 
-# The collector's line about the device it is plugged into: `Self !eeb826a4
-# updated: rssi -87`, written by the tidy log's grouping (mesh-collector's
-# selflog.py) once per TIDY_LOG_LOCAL_NODE_PERIOD. Only the word is claimed —
-# the id after it is the node run above, painted by the same loop that paints
-# every other id. The lookahead is what keeps this honest: `Self` must be
-# followed by a node id, so a message that merely opens with the word — someone
-# logging "Self test passed", say — is message and stays the message's colour.
-# Matched at the start of the message only (see `_mark`), which is the one
-# position the collector writes it in; a `Self !hex` in the middle of somebody's
-# prose is quoting, not reporting.
-SELF_MARK = re.compile(r"Self (?=![0-9a-fA-F]{8}(?![0-9A-Za-z]))")
+# The word a message opens with that says what kind of record it is, when a node
+# id follows it. Three exist, and the collector writes each in exactly one place
+# (mesh-collector's `collector/__init__.py`):
+#
+#   Self !eeb826a4 updated: rssi -87              the device this is plugged
+#                                                 into, grouped by the tidy
+#                                                 log's selflog.py
+#   Node !ccc696cf (96cf) updated: snr 6.25       a node re-read
+#   New Node !c6efdcab found: unnamed, via ...    a node seen for the first time
+#
+# Only the word is claimed — the id after it is the node run above, painted by
+# the same loop that paints every other id. **The lookahead is what keeps this
+# honest:** the word must be followed by a node id, so a message that merely
+# opens with one — someone logging "Self test passed", say — is message and stays
+# the message's colour. Matched at the start of the message only (see `_mark`),
+# which is the one position the collector writes them in; a `Self !hex` in the
+# middle of somebody's prose is quoting, not reporting.
+#
+# `New Node` comes first in the alternation or it never matches, since `Node`
+# would claim the second word of it on its own.
+RECORD_MARK = re.compile(r"(New Node|Node|Self) (?=![0-9a-fA-F]{8}(?![0-9A-Za-z]))")
+
+# Which colour each of those asks for. `Node` and `New Node` are one family and
+# the stylesheet gives them one colour with the discovery bolded — what is worth
+# seeing is not which word it is but that the line is not the other kind. `Self`
+# keeps the colour it already had.
+RECORD_KEYS = {"Self": "self", "Node": "record", "New Node": "record-new"}
+
+# The short name the collector puts in brackets after a node id, since 2026-08-26
+# — `!ccc696cf (96cf)`. **Matched from the end of an id rather than on its own**,
+# the same way `SOURCE` is matched from the end of the stamp: a bracketed word
+# anywhere else on a line is the message's own, and the adjacency is the whole
+# claim.
+#
+# **No whitespace inside, and four characters at the most, and both are what keep
+# the log's other brackets out of it.** `Undecryptable packet ... first from
+# !ccc696cf (via mqtt)` puts a two-word bracket in exactly this position and it
+# is prose, not a name; `TX !4359022c (archived): ...` puts a one-word bracket
+# there and that is prose too. Four is the firmware's own cap on a short name —
+# the field is four bytes, which is four characters or one emoji — so the length
+# is not a guess, and `(archived)` fails it by twice over. A short name with a
+# space in it goes unpainted, which is the answer this module gives everywhere it
+# is not certain.
+NODE_NAME = re.compile(r" (\([^()\s]{1,4}\))")
+
+# The channel a message arrived on, which the collector writes at the head of the
+# traffic lines and nowhere else: `NCMesh !ccc696cf (96cf): anyone around?`, and
+# `DM  !4359022c: copy that` for a direct message. The name is the reader's own —
+# whatever the channel is called on the radio — so there is no word to match here
+# the way there is for a record type. **The shape is the whole claim, and the
+# colon is the load-bearing part of it:** a channel label is the run before a
+# node id that the id's own colon closes. `TX !4359022c (archived): ...` looks
+# close and is excluded by `NODE_NAME`'s four characters; `Not archived, last 5m:
+# ...` and `Skip: overheard DM from !x` are excluded because the label may not
+# cross a colon, and in both of those the first colon comes first.
+#
+# Non-greedy, and `!` excluded from the label, so a channel whose name has a
+# space in it — `My Channel !hex: hi` — is claimed whole rather than from the
+# last word. Matched at the start of the message only, like the record words, and
+# tried after them.
+CHANNEL_MARK = re.compile(
+  r"([^\s:][^:!]*?) +(?=![0-9a-fA-F]{8}(?![0-9A-Za-z])(?: \([^()\s]{1,4}\))?:)"
+)
 
 
 
@@ -578,8 +630,9 @@ def _cut(word: str, cells: int) -> tuple[str, str]:
 
 
 class LogHighlighter(Highlighter):
-  """Colours the timestamp, the level marker, any node id and the collector's
-  `Self` mark, and leaves the rest alone.
+  """Colours the timestamp, the level marker, any node id and the short name
+  after it, and the word or the channel name a message opens with, and leaves the
+  rest alone.
 
   A `Log` keeps its content as plain strings and calls this on each line as it
   renders it, which is why this is a highlighter rather than something that built
@@ -621,6 +674,14 @@ class LogHighlighter(Highlighter):
     for node in NODE_ID.finditer(plain):
       self._paint(text, "node", node.start(), node.end())
 
+      # The short name belonging to that id, when the collector put one after it.
+      # A step back from the id's own colour rather than the same yellow: it
+      # names the node the id has just named, and painting it as loudly would
+      # double the weight of a run that exists to be read second.
+      name = NODE_NAME.match(plain, node.end())
+      if name is not None:
+        self._paint(text, "name", name.start(1), name.end(1))
+
 
   def _mark(self, text: Text, plain: str) -> None:
     """The two runs in front of the message: when it happened, and what kind it is."""
@@ -641,16 +702,26 @@ class LogHighlighter(Highlighter):
     # message starting with a bracket.
     self._paint(text, name.lower() if name in LEVELS else "tag", tag.start(), tag.end())
 
-    # The one word of a message this paints: `Self`, when it opens the message
-    # and a node id follows — the collector reporting on its own radio. Anchored
-    # past the marker's padding the same way `message_indent` finds the message
-    # column, so a `Self` anywhere later in the line is left alone. Four
-    # characters, not the match — `SELF_MARK` claims the joining space to insist
-    # on the id, and the space is not part of the word.
+    # The one word of a message this paints: what kind of record it is — `Self`,
+    # `Node` or `New Node` — when it opens the message and a node id follows.
+    # Anchored past the marker's padding the same way `message_indent` finds the
+    # message column, so the same word anywhere later in the line is left alone.
+    # The group rather than the match, because `RECORD_MARK` claims the joining
+    # space to insist on the id and the space is not part of the word.
     spacing = re.compile(r"\s*").match(plain, tag.end())
     start = spacing.end() if spacing else tag.end()
-    if SELF_MARK.match(plain, start):
-      self._paint(text, "self", start, start + len("Self"))
+    record = RECORD_MARK.match(plain, start)
+    if record is not None:
+      self._paint(text, RECORD_KEYS[record.group(1)], record.start(1), record.end(1))
+      return
+
+    # Or, on a traffic line, the channel it came in on — the same red the sidebar
+    # gives a channel, for the same reason the id beside it is the sidebar's
+    # yellow. Only reached when the message did not open with a record word,
+    # which no traffic line does.
+    channel = CHANNEL_MARK.match(plain, start)
+    if channel is not None:
+      self._paint(text, "channel", channel.start(1), channel.end(1))
 
 
   def _paint(self, text: Text, key: str, start: int, end: int) -> None:

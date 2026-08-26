@@ -1059,7 +1059,11 @@ class LogStream(Log):
     "log-stream--critical",
     "log-stream--tag",
     "log-stream--node",
+    "log-stream--name",
     "log-stream--self",
+    "log-stream--record",
+    "log-stream--record-new",
+    "log-stream--channel",
   }
 
   PREFIX = "log-stream--"

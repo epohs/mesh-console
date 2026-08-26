@@ -1340,17 +1340,54 @@ LogViewerScreen {
  * accident. The frame says "this surface is the collector's own", and Self is the
  * collector talking about its own radio — the id beside it keeps the node yellow,
  * so the pair reads as "this one, ours".
+ *
+ * `--record` and `--record-new` are the other two words in that position, added
+ * 2026-08-26 when the collector put the node id first so that the ids of one kind
+ * of record would share a column: `Node !ccc696cf (96cf) updated:` and `New Node
+ * !c6efdcab found:`. **They take `$rx-text-muted` — the timestamp's colour, the
+ * dimmest in the viewer — and being dimmed rather than coloured is the whole
+ * point of painting them.** `Node` opens most of the INFO lines in the pane, so
+ * a colour that competed would be a column of it; the three colours that *do*
+ * compete here each name a thing — a channel, a node, ours — and `Node` names no
+ * thing, it says which kind of line this is. Receding hands the line's first
+ * bright run to the id, which is what putting the id first was for.
+ *
+ * **One colour for both, and the discovery is bold.** `New Node` is already four
+ * columns wider than `Node`, so it steps its own id out of that column on
+ * purpose; the bold is the same break said twice. A second hue would be a third
+ * thing to learn for a distinction the shape already makes.
+ *
+ * `--name` is the short name the collector puts after an id — the `(96cf)` in
+ * `Node !ccc696cf (96cf)` — and it takes the same muted colour for the same
+ * reason. Everywhere else in this interface a node *name* is the `$rx-accent-node`
+ * yellow of its id, and here it deliberately is not: the two runs are one node
+ * named twice, side by side, and giving the second the first's colour turns a
+ * nine-character anchor into a sixteen-character one. The id is the column; the
+ * name is there for when you want to know which node the column is pointing at.
+ *
+ * `--channel` is the channel a message arrived on, at the head of a traffic line,
+ * in `$rx-accent-channel` — the same red `#channels > ChannelItem` gives a
+ * channel in the sidebar, and the same one RxOnly gives `.channel-link`. **This
+ * is the third borrowing of the same idea and the reason the first two were
+ * worth writing down:** the pane now says "channel" in red, "node" in yellow and
+ * "ours" in the frame's own colour, and none of those three is a log colour.
+ * They are the interface's words for what a thing is, so a traffic line reads
+ * as the channel row and the node row it is about. Jason's, 2026-08-26.
  */
 
-#log-stream > .log-stream--time     { color: $rx-text-muted; }
-#log-stream > .log-stream--debug    { color: $rx-text-secondary; }
-#log-stream > .log-stream--info     { color: $rx-outbound; }
-#log-stream > .log-stream--warning  { color: $rx-warning; }
-#log-stream > .log-stream--error    { color: $rx-error; }
-#log-stream > .log-stream--critical { color: $rx-error; text-style: bold; }
-#log-stream > .log-stream--tag      { color: $rx-accent-node; }
-#log-stream > .log-stream--self     { color: $rx-link; }
-#log-stream > .log-stream--node     { color: $rx-accent-node; }
+#log-stream > .log-stream--time       { color: $rx-text-muted; }
+#log-stream > .log-stream--debug      { color: $rx-text-secondary; }
+#log-stream > .log-stream--info       { color: $rx-outbound; }
+#log-stream > .log-stream--warning    { color: $rx-warning; }
+#log-stream > .log-stream--error      { color: $rx-error; }
+#log-stream > .log-stream--critical   { color: $rx-error; text-style: bold; }
+#log-stream > .log-stream--tag        { color: $rx-accent-node; }
+#log-stream > .log-stream--self       { color: $rx-link; }
+#log-stream > .log-stream--node       { color: $rx-accent-node; }
+#log-stream > .log-stream--name       { color: $rx-text-muted; }
+#log-stream > .log-stream--record     { color: $rx-text-muted; }
+#log-stream > .log-stream--record-new { color: $rx-text-muted; text-style: bold; }
+#log-stream > .log-stream--channel    { color: $rx-accent-channel; }
 
 /* The log viewer's own two footer entries.
  *

@@ -17,6 +17,7 @@ from textual import events
 from textual.app import ComposeResult
 from textual.containers import Horizontal
 from textual.message import Message
+from textual.screen import Screen
 from textual.widgets import Footer, Label, ListItem, ListView, Log, Static
 # `Footer` is public and the key rows it is built from are not, so the corner
 # below is assembled from a private name. It is the same class Textual's own
@@ -985,6 +986,90 @@ class MenuFooter(Footer):
   # palette this replaced, which is switched off, and reading it here would tie
   # this to a binding the app does not have.
   MENU_KEY = "ctrl+p"
+
+
+  # What the bar was last built out of, or None when that is not known — see
+  # `bindings_changed`. Declared on the class and never shared: one footer per
+  # screen, and it is read before it is first written.
+  _drawn_bindings: Optional[tuple] = None
+
+
+  def drawn_bindings(self, screen: Screen) -> tuple:
+    """Everything on this bar, as one comparable value.
+
+    `compose` below and the base class's are built entirely out of
+    `screen.active_bindings` — a key row per binding, carrying the key, how it is
+    displayed, its description, its action, whether it is enabled and its tooltip,
+    grouped by `binding.group`. Two refreshes that read the same map would therefore
+    mount the same rows, which is what `bindings_changed` uses this for.
+
+    Everything either `compose` reads goes in, including the fields that decide
+    *whether* a row is drawn rather than what it says — `show`, and the presence of
+    `MENU_KEY`, which sits in the map like any other key and is what the docked
+    corner is made from. A field left out is a bar that stops updating when that
+    field changes, so this grows whenever `compose` starts reading something new.
+    """
+    app = self.app
+    return tuple(
+      (
+        key,
+        binding.key,
+        app.get_key_display(binding),
+        binding.description,
+        binding.action,
+        binding.show,
+        binding.group,
+        enabled,
+        tooltip,
+      )
+      for key, (_node, binding, enabled, tooltip) in screen.active_bindings.items()
+    )
+
+
+  def bindings_changed(self, screen: Screen) -> None:
+    """Rebuild the bar only when the keys on it have actually changed.
+
+    **The base class recomposes on every `refresh_bindings()`, and a recompose is
+    not cheap.** Every key row is unmounted and a new one mounted in its place, and
+    a mount invalidates the screen's layout — so `Screen._refresh_layout` re-arranges
+    every widget on the screen, the whole loaded window of message rows included, and
+    the cost grows with how far back the reader has paged. Profiled at this pin it
+    was around 75ms per cursor keypress on a Mac, 22ms of that pure re-arrangement,
+    which made this bar the largest single thing standing between an arrow key and
+    the frame that answers it. The app asks for a refresh on every cursor move for a
+    real reason — walking onto the newest row is how `g` stops being offered — and
+    the overwhelming majority of those moves change no key at all.
+
+    So "did anything change?" is answered here, against the map the rows are made
+    from, rather than by each caller guessing from the state it happens to know
+    about. That is the point of putting it here: every `refresh_bindings()` in the
+    program arrives at this method, whether it came from this app, from
+    `Screen._watch_focused`, or from a Textual release calling it somewhere new, and
+    a gate that lives with the thing being drawn cannot drift out of step with
+    `check_action` the way a list of the app's own state would.
+
+    **Anything short of certainty recomposes.** The three conditions below are the
+    base class's own guards, repeated because they decide whether the recompose it
+    schedules happens at all — a bar that was not redrawn must not leave a signature
+    behind claiming it was. When they do not hold, what was drawn is unknown, so the
+    signature is dropped and the next refresh rebuilds unconditionally.
+    """
+    drawable = (
+      self._bindings_ready
+      and self.is_attached
+      and screen is self.screen
+      and screen.app.app_focus
+    )
+
+    if drawable:
+      signature = self.drawn_bindings(screen)
+      if signature == self._drawn_bindings:
+        return
+      self._drawn_bindings = signature
+    else:
+      self._drawn_bindings = None
+
+    super().bindings_changed(screen)
 
 
   def compose(self) -> ComposeResult:

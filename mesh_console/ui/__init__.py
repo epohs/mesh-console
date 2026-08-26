@@ -647,6 +647,30 @@ class MeshConsoleApp(App):
     self.poll_failures: int = 0
     self.positions_dirty: bool = False
 
+    # What each `Static` reached through `paint` was last given, by selector. See
+    # `paint`, which is the only thing that reads or writes it.
+    self.painted: dict[str, Any] = {}
+
+    # ------------------------------------------------------------ the quiet poll
+    #
+    # What the archive's `data_version` was when this reader last read its
+    # contents, and the stats it read at that version. Written together and only
+    # together, because the whole of what they are for is the pair: if the version
+    # has not moved then nothing has committed since, so the stats beside it are
+    # not a cached answer that might be stale — they are still the answer, and the
+    # poll can say so without asking again.
+    #
+    # None until the first poll, and None again the moment the connection goes:
+    # a `data_version` is only comparable against one taken from the same handle,
+    # so `drop_connection` forgets this and the poll after a reconnect is a full
+    # one. See `db.data_version`, which spells that out.
+    #
+    # The stats are read with `show_direct_messages` and `list_unnamed_nodes`,
+    # both settled from Config at construction and never written again, so there
+    # is no case where the pair is current and the arguments behind it are not.
+    self.archive_version: Optional[int] = None
+    self.polled_stats: Optional[dict[str, Any]] = None
+
     # ------------------------------------------------------- the stale session
     #
     # When the terminal last went behind another window, and whether the message
@@ -1049,12 +1073,25 @@ class MeshConsoleApp(App):
 
 
   def drop_connection(self) -> None:
+    """Let go of the archive, and of everything that was only true of that handle.
+
+    `archive_version` is the second of those. A `data_version` means nothing except
+    against another one read through the same connection — SQLite promises nothing
+    about what a fresh handle starts at — so a version remembered from a connection
+    that is gone is a number that will compare equal or unequal for no reason. Kept
+    here rather than in `reconnect` because this is the one place the connection is
+    let go of, and a value that has to be forgotten is safest forgotten beside the
+    thing it belonged to. The next poll finds None, reads the archive in full, and
+    starts the comparison again.
+    """
     if self.conn is not None:
       try:
         self.conn.close()
       except sqlite3.Error:
         pass
     self.conn = None
+    self.archive_version = None
+    self.polled_stats = None
 
 
 
@@ -1068,6 +1105,46 @@ class MeshConsoleApp(App):
       self.conn = None
       return False
     return True
+
+
+
+
+  # ----------------------------------------------------------------- the paints
+
+
+  def paint(self, selector: str, content: Any) -> None:
+    """Write into a `Static` only when it would be saying something new.
+
+    **`Static.update` refreshes whether or not the content changed, and a refresh
+    over SSH is bytes on the wire.** An idle console measured ~724 of them per poll
+    against the fixture archive, and all of it was three widgets redrawing text
+    identical to the text already there: the device bar, the Nodes heading and the
+    dashboard. The quiet-poll short-circuit in `poll` removes most of those
+    occasions outright; this removes the rest, on the polls where something *did*
+    change and these three were not what changed it.
+
+    The sidebar rows have done this for themselves all along —
+    `ChannelItem.set_counts`, `NodeItem.set_node` and `ConversationItem.set_unread`
+    all compare before they draw, and `set_node` even returns whether it did. This
+    is the same rule for the three widgets that are plain `Static`s with no class of
+    their own to keep their parts in, which is why the comparison is against what
+    was last passed in rather than against anything the widget holds: what a
+    `Static` keeps its content as is an internal that has changed shape between
+    Textual releases, and our own argument is both stable and cheaper to compare. A
+    rich `Text` compares by its plain text and its spans, which is what makes the
+    device bar work here.
+
+    **Keyed by selector, which is only safe while the widget behind it is the same
+    widget.** All three are composed once at startup and never remounted — the
+    sidebar rebuild replaces the rows in the lists, not the headings above them. A
+    widget that could be replaced under its own selector would need its entry
+    dropped along with it, and nothing here does that.
+    """
+    if self.painted.get(selector) == content:
+      return
+
+    self.painted[selector] = content
+    self.query_one(selector, Static).update(content)
 
 
 
@@ -1389,18 +1466,18 @@ class MeshConsoleApp(App):
     being a search. Saying "first 1000 of 1204 matching" costs one word and is the
     difference between a narrow filter and a wrong answer.
     """
-    heading = self.query_one("#nodes-heading", Label)
-
     if self.node_search:
       if self.node_matches > NODE_SEARCH_LIMIT:
-        heading.update(
-          f"Nodes (first {shown} of {self.node_matches} matching)"
+        self.paint(
+          "#nodes-heading", f"Nodes (first {shown} of {self.node_matches} matching)"
         )
       else:
-        heading.update(f"Nodes ({self.node_matches} of {self.node_total})")
+        self.paint(
+          "#nodes-heading", f"Nodes ({self.node_matches} of {self.node_total})"
+        )
       return
 
-    heading.update(f"Nodes ({self.node_total})")
+    self.paint("#nodes-heading", f"Nodes ({self.node_total})")
 
 
 
@@ -1790,7 +1867,7 @@ class MeshConsoleApp(App):
     )
     bar.append(f" — {total_nodes} nodes")
 
-    self.query_one("#device-bar", Static).update(bar)
+    self.paint("#device-bar", bar)
 
 
 
@@ -1813,7 +1890,7 @@ class MeshConsoleApp(App):
     if stats is None:
       return
 
-    self.query_one("#dashboard", Static).update(self.render_dashboard(stats))
+    self.paint("#dashboard", self.render_dashboard(stats))
 
 
 
@@ -5014,20 +5091,46 @@ class MeshConsoleApp(App):
       self.poll_hidden(now)
       return
 
-    stats = self.read(
-      db.fetch_stats, self.show_direct_messages,
-      list_unnamed=self.list_unnamed_nodes,
-    )
-    if stats is None:
+    # **One statement asked before the eleven, because most of the time it is the
+    # whole of the answer.** Everything below this point reads the archive and
+    # redraws what it says, and on a mesh that is quiet for the length of an
+    # interval — which is most intervals, even on a busy one — every one of those
+    # reads comes back with the number that is already on screen. `data_version`
+    # says whether anybody has committed since the last time this looked, in about
+    # three microseconds against the ten-odd milliseconds of doing it the long way,
+    # and the collector is the only thing in the world that can move it. See
+    # `db.data_version` for why that is true by construction rather than by
+    # convention.
+    #
+    # **It goes through `self.read` and a None from it is a failure, and that is
+    # not a formality.** `fetch_stats` coming back None was the whole of how this
+    # program noticed an archive that had gone away, and a quiet poll never reaches
+    # `fetch_stats`. If this were run against `self.conn` directly, a console
+    # pointed at a deleted or unreadable archive would find nothing to complain
+    # about, drop no connection, reconnect to nothing and raise no banner — it
+    # would simply go quiet, which is indistinguishable from a mesh that has gone
+    # quiet, which is the one thing this screen must never confuse.
+    version = self.read(db.data_version)
+    if version is None:
       self.record_poll_failure()
       return
 
-    self.poll_failures = 0
-    self.set_connection_error(False)
+    # A read that succeeded is a reachable archive, which is the whole of what the
+    # banner claims. Guarded rather than said every interval for the reason
+    # `poll_hidden` gives: a widget refreshed is a screen the compositor has to
+    # consider again, and the point of the branch below is that a quiet poll writes
+    # nothing to the terminal at all.
+    if self.poll_failures:
+      self.poll_failures = 0
+      self.set_connection_error(False)
 
-    self.update_device_bar(stats)
-    self.check_for_state_change(stats)
-
+    # **The two catch-ups are about this process, not about the archive, so they
+    # are asked before the archive is.** Both were below the stats read when the
+    # poll had only one shape; they answer the same whether or not anything has
+    # been committed, and a quiet poll that skipped them would be a resync that
+    # never ran on a mesh that had gone silent — which is exactly the mesh a reader
+    # comes back to after an hour away.
+    #
     # A resync deferred while the log viewer was on top, now that it is not. Asked
     # here rather than from a screen hook because the poll is already the thing
     # that runs on its own every few seconds, and being a few seconds late to
@@ -5051,6 +5154,53 @@ class MeshConsoleApp(App):
       self.request_resync(not self.has_more_newer)
       return
 
+    # **Nothing has been committed since the last full poll, so there is nothing on
+    # this screen that a re-read would change.** Not "skip the work": the answer
+    # already drawn is still the answer, which is a stronger claim and is the one
+    # `data_version` actually supports.
+    #
+    # What is left is the work that was never about the archive. Read positions are
+    # this reader's and are written to disk rather than read from the collector's,
+    # and the unread badges beside the channels move when *this reader* reads —
+    # `clear_unread_through` takes the accent off the rows on screen as it happens,
+    # but the sidebar's numbers are only ever recomputed here, so a channel read to
+    # the end on a silent mesh would otherwise keep its badge until the next
+    # message arrived to clear it. `positions_dirty` is precisely the question
+    # "has this reader read anything since the last poll", and it is asked before
+    # `flush_positions` answers it by clearing the flag.
+    #
+    # `flush_positions` is repeated rather than fallen through to, because it is
+    # the last line of the full poll rather than the first.
+    if version == self.archive_version:
+      if self.positions_dirty:
+        # Not None: the stats are written with the version just compared equal to,
+        # and forgotten with it.
+        self.refresh_channel_counts(self.polled_stats)
+      self.flush_positions()
+      return
+
+    stats = self.read(
+      db.fetch_stats, self.show_direct_messages,
+      list_unnamed=self.list_unnamed_nodes,
+    )
+    if stats is None:
+      self.record_poll_failure()
+      return
+
+    # Remembered together with the version they were read at, which is what lets a
+    # later quiet poll use them rather than re-read them. Set here rather than
+    # beside the version read above, so that every path which returns before this
+    # line leaves the old version in place and makes the next poll a full one —
+    # including the two catch-ups above, which would otherwise skip
+    # `check_for_state_change` and leave nothing to notice a swapped device. That
+    # they cannot lose it is not luck: a swap is something written to the archive,
+    # so the poll that follows one is a poll whose version has moved.
+    self.archive_version = version
+    self.polled_stats = stats
+
+    self.update_device_bar(stats)
+    self.check_for_state_change(stats)
+
     if self.viewing_messages:
       self.poll_messages()
     elif self.view == VIEW_DIRECT:
@@ -5062,7 +5212,7 @@ class MeshConsoleApp(App):
     elif self.viewing_detail:
       self.poll_detail()
     else:
-      self.query_one("#dashboard", Static).update(self.render_dashboard(stats))
+      self.paint("#dashboard", self.render_dashboard(stats))
 
     # Outside the branch, because an unread count is about the sidebar rather
     # than about whatever #main is showing — and the one view where it changes

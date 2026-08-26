@@ -943,9 +943,24 @@ def newest_cursor(
 ) -> Optional[tuple[int, int]]:
   """The cursor of the newest message in a channel, or None when it holds none.
 
-  This is the poll. It rides the covering index the collector already maintains
-  — the ORDER BY matches the index's own order, so it reads one row — and WAL
-  means it never blocks the writer, so asking every few seconds is cheap.
+  This is the poll. It rides the covering index the collector already maintains,
+  and WAL means it never blocks the writer, so asking every few seconds is cheap.
+
+  **It does not read one row, whatever this used to claim.** The index is
+  `(channel_index, rx_time DESC, id, …)`, ascending in `id`, and this orders
+  `id DESC` — the two agree on every term but the last. EXPLAIN says what that
+  costs: `SEARCH … USING COVERING INDEX` and then `USE TEMP B-TREE FOR LAST TERM
+  OF ORDER BY`, which is SQLite seeking the newest `rx_time` on the index and
+  sorting that one group of ties to find the largest id in it. So what it reads is
+  the tie group rather than the row — three rows at the newest second of the
+  20,000-message fixture archive, four at the busiest second anywhere in it — and
+  it still never touches the table.
+
+  **The disagreement is the right way round and the ORDER BY is what stays.**
+  Asking for `id ASC` would match the index and read exactly one row, and it would
+  be the wrong one: the oldest id in the newest second instead of the newest. A
+  message arriving in that same second would then leave this answer untouched,
+  which is exactly the case the paragraph below exists to catch.
 
   It returns the same `(rx_time, id)` pair the fetch takes, rather than a bare
   MAX(rx_time), so that "has anything arrived?" is answered exactly: a message

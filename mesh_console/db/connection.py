@@ -109,6 +109,32 @@ def archive_path() -> Optional[Path]:
 
 
 
+# How long a read waits for a lock before giving up, in milliseconds.
+#
+# This was 2500, which is sqlite3's own order of magnitude and the wrong one for
+# this program. Every read here runs on Textual's event loop, so a busy timeout is
+# not a delay before an error — it is the number of milliseconds the interface can
+# be frozen for, with no keystroke processed and no frame painted, by a lock this
+# reader has no part in. Two and a half seconds of that is indistinguishable from a
+# hang.
+#
+# What it buys back is small, because WAL is what actually keeps this reader out of
+# the writer's way: readers do not block on the collector writing, and the cases
+# that can still return SQLITE_BUSY — a checkpoint restart, a WAL index being
+# recovered — are brief. And a read that gives up is not a failure anybody sees:
+# `MeshConsoleApp.read` drops the connection, the next poll reopens it, and what was
+# lost is one interval of a poll that runs every ten seconds. A quarter of a second
+# is long enough to ride out a checkpoint and short enough to feel like a stutter
+# rather than a stall, and losing a poll is cheaper than either.
+#
+# One knob written in two places, because sqlite3 sets a busy timeout from
+# `connect(timeout=)` in seconds and the PRAGMA below then overrides it in
+# milliseconds. They must not be allowed to disagree.
+BUSY_TIMEOUT_MS = 250
+
+
+
+
 def get_db_connection() -> sqlite3.Connection:
   """Open the archive read-only.
 
@@ -132,14 +158,47 @@ def get_db_connection() -> sqlite3.Connection:
   conn = sqlite3.connect(
     uri,
     uri=True,
-    timeout=2.5,
+    timeout=BUSY_TIMEOUT_MS / 1000,
   )
 
   conn.row_factory = sqlite3.Row
   conn.execute("PRAGMA query_only = ON;")
-  conn.execute("PRAGMA busy_timeout = 2500;")
+  conn.execute(f"PRAGMA busy_timeout = {BUSY_TIMEOUT_MS};")
 
   return conn
+
+
+
+
+def data_version(conn: sqlite3.Connection) -> int:
+  """A number that moves when somebody else has committed to the archive.
+
+  This is what the poll asks before it asks anything else. Reading whether there
+  is anything new to draw used to mean eleven statements and a full redraw of the
+  sidebar, the device bar and whatever pane was open; this answers the same
+  question in one statement in about three microseconds, and on a mesh that is
+  quiet for most ten-second windows that is nearly always the whole of the answer.
+
+  **It moves for other connections and not for this one, which is exactly the
+  guarantee wanted here.** SQLite deliberately leaves the counter alone for
+  changes made through the connection doing the asking, so on a read-write handle
+  this is a trap: your own writes are invisible to it. `get_db_connection` opens
+  `mode=ro` with `query_only` set, so this process cannot commit at all and
+  mesh-collector is the only thing in the world that can move this number. The
+  property that makes the PRAGMA dangerous elsewhere is the property that makes it
+  correct here.
+
+  **A value is only ever comparable with one taken from the same connection.** It
+  is not a version of the file and SQLite promises nothing about what it starts at
+  — two handles open on the same archive routinely disagree — so anything
+  remembering one has to forget it when the connection goes, which is what
+  `MeshConsoleApp.drop_connection` does.
+
+  Each call is its own read transaction, which is what re-checks the WAL and is
+  therefore what makes the answer current; a caller holding a transaction open
+  would go on being told the version it started with, correctly and uselessly.
+  """
+  return conn.execute("PRAGMA data_version").fetchone()[0]
 
 
 

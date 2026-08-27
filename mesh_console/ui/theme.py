@@ -3,34 +3,29 @@
 **Why this file exists.** mesh-console and RxOnly are two mediums showing one
 archive, and until now the console inherited whatever theme Textual shipped while
 the web app carried its own palette — so the two looked unrelated rather than
-like one suite. Every colour below is the same colour as the corresponding CSS
-custom property in `rxonly/rxonly/web/static/css/rxonly.css`, converted from
-`oklch()` to sRGB hex because Textual has no `oklch()`.
+like one suite. Every colour below comes from the corresponding CSS custom property
+in `rxonly/rxonly/web/static/css/rxonly.css`, converted from `oklch()` to sRGB hex
+because Textual has no `oklch()`.
 
-**The mapping is one-to-one and deliberately boring**: `--color-accent-node` in
-that stylesheet is `$rx-accent-node` here, same value. When one moves, move the
-other; the comment beside each entry is the source it was converted from, so the
-check is mechanical rather than a matter of taste.
+**The mapping is one-to-one and deliberately boring for the four backgrounds**:
+`--color-bg-surface` in that stylesheet is `$rx-bg-surface` here, same value. When
+one moves, move the other; the comment beside each entry is the source it was
+converted from, so the check is mechanical rather than a matter of taste.
 
-**Two dark entries deliberately break that**, and they say so: they are marked
-`lifted from` rather than named outright, and the note below gives the reason and
-the ceiling. A `lifted` entry still has to be honest about itself — its hex must be
-what its own `oklch()` converts to, and the property it names must still exist in
-rxonly.css with a *different* value — so the divergence is asserted rather than
-merely tolerated. `testbed/tests/test_readability.py` checks all three forms.
+**Every foreground is that property's hue and chroma at a different lightness**, and
+they say so: they are marked `lifted from` rather than named outright. A `lifted`
+entry still has to be honest about itself — its hex must be what its own `oklch()`
+converts to, its *hue* must be exactly the hue of the property it names, and the
+property must still exist in rxonly.css with a different value — so the divergence is
+asserted rather than merely tolerated. The one number that produced all of them is in
+the note below. `testbed/tests/test_readability.py` checks all three forms.
 
-**Four roles have no counterpart in the web interface**, because RxOnly has
+**Five roles have no counterpart in the web interface**, because RxOnly has
 nothing that plays them: the accent bar on a message this device sent, a failed
-send, the connection banner, and a node's short name standing beside its id in the
-log viewer. Those are derived rather than borrowed — same lightness band and the
-same modest chroma as the palette, so they read as part of it. They are marked
-`derived` below.
-
-Not mirrored, and deliberately: RxOnly stripes odd rows in its lists with
-`color-mix(in oklch, var(--color-bg-surface-alt) 25%, transparent)`. Textual's CSS
-has no `nth-child`, so a stripe here would have to be applied per row from the
-Python that builds the list — a real change to how rows are constructed, for the
-faintest cue in the palette. The row cursor already says where you are.
+send, the connection banner, a node's short name standing beside its id in the
+log viewer, and the shading on alternating rows of the two sidebar lists. Those are
+derived rather than borrowed — same lightness band and the same modest chroma as the
+palette, so they read as part of it. They are marked `derived` below.
 """
 
 from __future__ import annotations
@@ -45,16 +40,17 @@ DARK_PALETTE = {
   "rx-bg-surface":      "#0D0904",  # --color-bg-surface      oklch(0.1448 0.0141 81.12)
   "rx-bg-surface-alt":  "#262422",  # --color-bg-surface-alt    oklch(0.2617 0.0047 67.62)
   "rx-bg-below-surface":"#2D2822",  # --color-bg-below-surface  oklch(0.28 0.0121 73.06)
-  "rx-text-primary":    "#4192AC",  # lifted from --color-text-primary  oklch(0.62 0.0873 222.49)
-  "rx-text-secondary":  "#99D2CD",  # --color-text-secondary  oklch(0.8232 0.059 189.29)
-  "rx-text-muted":      "#346C7E",  # lifted from --color-text-muted    oklch(0.50 0.0654 222.5)
-  "rx-link":            "#6EB1BD",  # --color-link            oklch(72% 0.07 210)
-  "rx-accent-node":     "#EDB442",  # --color-accent-node     oklch(0.8029 0.1422 81.12)
-  "rx-accent-node-dim": "#9C8254",  # derived  oklch(0.62 0.07  81.12) — see the note below
-  "rx-accent-channel":  "#C23126",  # --color-accent-channel  oklch(0.5385 0.1835 29.03)
-  "rx-outbound":        "#46B68C",  # derived  oklch(0.70 0.12  165)
-  "rx-warning":         "#F2823B",  # derived  oklch(0.72 0.16  50) — see the note below
-  "rx-error":           "#E04C44",  # derived  oklch(0.62 0.185 27)
+  "rx-bg-row-stripe":   "#130E08",  # derived  oklch(0.168 0.0147 72.24) — see the note below
+  "rx-text-primary":    "#52A1BC",  # lifted from --color-text-primary  oklch(0.67 0.0873 222.49)
+  "rx-text-secondary":  "#A9E2DD",  # lifted from --color-text-secondary  oklch(0.8732 0.059 189.29)
+  "rx-text-muted":      "#5F767E",  # lifted from --color-text-muted    oklch(0.55 0.030 222.5)
+  "rx-link":            "#7EC1CD",  # lifted from --color-link          oklch(0.77 0.07 210)
+  "rx-accent-node":     "#FEC455",  # lifted from --color-accent-node   oklch(0.8529 0.1422 81.12)
+  "rx-accent-node-dim": "#AB9163",  # derived  oklch(0.67 0.07  81.12) — see the note below
+  "rx-accent-channel":  "#D44336",  # lifted from --color-accent-channel  oklch(0.5885 0.1835 29.03)
+  "rx-outbound":        "#58C69B",  # derived  oklch(0.75 0.12  165)
+  "rx-warning":         "#FE9557",  # derived  oklch(0.77 0.148 50) — see the note below
+  "rx-error":           "#F25D53",  # derived  oklch(0.67 0.185 27)
   "rx-on-accent":       "#0D0600",  # derived — see the note below
 }
 
@@ -65,39 +61,134 @@ LIGHT_PALETTE = {
   "rx-bg-surface":      "#F0ECE8",  # --color-bg-surface        oklch(0.9451 0.0074 73.06)
   "rx-bg-surface-alt":  "#EEE8E0",  # --color-bg-surface-alt    oklch(0.9332 0.0121 73.06)
   "rx-bg-below-surface":"#D6D0C8",  # --color-bg-below-surface  oklch(0.8591 0.0121 73.06)
-  "rx-text-primary":    "#28938D",  # --color-text-primary      oklch(0.6039 0.0939 189.29)
-  "rx-text-secondary":  "#33859F",  # --color-text-secondary    oklch(0.578 0.0873 222.49)
-  "rx-text-muted":      "#779FAE",  # --color-text-muted        oklch(0.6795 0.0489 222.5)
-  "rx-link":            "#6EB1BD",  # --color-link              oklch(72% 0.07 210)
-  "rx-accent-node":     "#A4770F",  # --color-accent-node       oklch(0.60 0.12 81.12)
-  "rx-accent-node-dim": "#B09462",  # derived  oklch(0.68 0.075 81.12) — see the note below
-  "rx-accent-channel":  "#D75749",  # --color-accent-channel    oklch(0.6202 0.1641 29.03)
-  "rx-outbound":        "#0A9068",  # derived  oklch(0.58 0.12  165)
-  "rx-warning":         "#C46016",  # derived  oklch(0.60 0.15  50) — see the note below
-  "rx-error":           "#D33B36",  # derived  oklch(0.58 0.19  27)
+  "rx-bg-row-stripe":   "#ECE6DF",  # derived  oklch(0.928 0.0121 73.06) — see the note below
+  "rx-text-primary":    "#0B817B",  # lifted from --color-text-primary  oklch(0.5439 0.092 189.29)
+  "rx-text-secondary":  "#1C738D",  # lifted from --color-text-secondary  oklch(0.518 0.0873 222.49)
+  "rx-text-muted":      "#658D9B",  # lifted from --color-text-muted    oklch(0.6195 0.0489 222.5)
+  "rx-link":            "#5C9EAA",  # lifted from --color-link          oklch(0.66 0.07 210)
+  "rx-accent-node":     "#8F6705",  # lifted from --color-accent-node   oklch(0.54 0.110 81.12)
+  "rx-accent-node-dim": "#9D8250",  # derived  oklch(0.62 0.075 81.12) — see the note below
+  "rx-accent-channel":  "#C24437",  # lifted from --color-accent-channel  oklch(0.5602 0.1641 29.03)
+  "rx-outbound":        "#097C59",  # derived  oklch(0.52 0.107 165)
+  "rx-warning":         "#AD5004",  # derived  oklch(0.54 0.141 50) — see the note below
+  "rx-error":           "#BE2323",  # derived  oklch(0.52 0.19  27)
   "rx-on-accent":       "#0D0600",  # derived — dark in both palettes, see below
 }
 
-# `rx-accent-node` moved in the light palette only, on 2026-08-13, and the mapping
-# above is still one-to-one: rxonly.css moved first and the full reasoning is in the
-# comment there. The short of it is that the light entry was the dark entry copied —
-# 0.8042 against 0.8029 — and had never been checked against a near-white page, where
-# it managed **1.69:1**. This suite's word for "a node" was therefore unreadable in the
-# light theme in both interfaces at once: every sidebar row here, every `.node-link`
-# there, and every node id in the log viewer.
+# **Every foreground in both palettes is RxOnly's own colour at a different
+# lightness: +0.05 in the dark palette, −0.06 in the light one, and nothing else
+# moves.** Jason read both themes on the pi over SSH and reported the same fault in
+# each — "it still kind of looks like it has a haze on it, like the contrast is a
+# little too low across the entire terminal", and the light theme "looking a little
+# low-contrasty" beside it. That was true and it was measurable: in the light palette
+# body text sat at **3.36:1** against the page, muted at 2.58:1 and both accents
+# around 3.6:1, so almost every character on screen was in one narrow band a little
+# above the 3:1 floor. The dark palette had the same shape one step up.
 #
-# It is 3.63:1 now, beside `rx-accent-channel`'s 3.55:1 — which is the entry that was
-# tuned for both themes and is the model for what this should have been. Same hue,
-# darkened rather than replaced.
+# **A uniform shift of `oklch()` lightness is the only way to do this that keeps the
+# palette's own arguments intact.** This file is a set of colours that have been
+# argued into place *against each other* — warning must stay clear of error, body text
+# must not close on the link colour, the short name must sit between the timestamp and
+# the node id — and every one of those arguments is an OKLab distance. Moving all the
+# foregrounds by the same amount in L, at unchanged hue and chroma, preserves every
+# pairwise distance *exactly*. So none of the notes below had to be renegotiated: the
+# whole palette got brighter (or darker) without a single pair getting nearer.
 #
-# **The lightness is also a gamut floor, and that is what ties it to this file.** Below
-# 0.60 the chroma at hue 81.12 leaves sRGB, and the hex here would then be *this*
-# project's clipping of an out-of-gamut colour while the browser applied its own — two
-# different answers to "what colour is it", which is exactly the drift the one-to-one
-# mapping exists to prevent. Both sides agree at 0.60.
+# What it buys, page contrast before → after:
 #
-# The dark entry is untouched at 10.74:1. Found by the suite testbed, which is also
-# where the arithmetic above is asserted.
+#            dark                        light
+#   primary  5.69 → 6.89:1               3.36 → 4.28:1
+#   muted    3.44 → 4.20:1               2.58 → 3.25:1
+#   channel  3.61 → 4.46:1               3.55 → 4.55:1
+#   node    10.74 → 12.69:1              3.63 → 4.62:1
+#
+# **Two entries could not take the whole shift at full chroma and were clipped to the
+# sRGB gamut boundary**, which is the one place the "hue and chroma unchanged" claim
+# bends: `rx-warning` dark from 0.16 to 0.148, and `rx-accent-node` light from 0.12 to
+# 0.110. Both are within 8% of their chroma, both cost a distance that was not
+# load-bearing (dark warning-to-node 0.117 → 0.114, light node-to-name 0.092 → 0.087,
+# and 0.10 is this file's floor for two runs that mean different things), and clipping
+# rather than exceeding the gamut is mandatory: an out-of-gamut `oklch()` is one a
+# browser and this file's own hex conversion would clip differently, which is exactly
+# the drift the mapping exists to prevent.
+#
+# **A terminal is a fair reason for the two mediums to differ here rather than a
+# workaround**, and it now applies to both themes rather than only the dark one. The
+# same value is thinner on screen in a terminal than in a browser — one weight, no
+# subpixel positioning, a fixed cell — so a stroke that carries in a browser at 3.4:1
+# does not carry here. This was the argument for lifting the two dark text entries in
+# 2026-08, and the light theme was left out of it on the grounds that a bright page is
+# a bright page in both mediums. That was the wrong half to protect: thin *dark*
+# strokes on a near-white page lose more to a terminal's rendering than thin light
+# ones do, and the light palette was the lower of the two to begin with.
+#
+# **The one cost, and it is the reason a bigger shift was not taken:** light body text
+# lands at 4.28:1, still short of WCAG AA's 4.5:1 for body text. Reaching it needs
+# −0.07 rather than −0.06, which starts clipping chroma off `rx-text-primary` as well
+# and darkens the whole palette further than "slightly" — Jason's word. RxOnly is
+# untouched and still carries the original values; the numbers above are the case for
+# mirroring this there, and that is a separate decision about a deployed site.
+
+# **`rx-text-muted` is the one entry whose chroma moved on purpose**, from 0.0654 to
+# 0.030 in the dark palette only, and it is the second half of what Jason reported:
+# the log viewer's datetime stamps and the `Node` prefix "are dimmed, which is nice,
+# but they are a little on the blue/red end of the spectrum — those need to be
+# desaturated to grey a little bit". Both of those runs are this colour
+# (`.log-stream--time` and `.log-stream--record`), so one entry answers both.
+#
+# **Only the dark palette, because chroma is not equally loud against the two pages.**
+# The same 0.0654 that reads as a neutral cool grey against a near-white page reads as
+# a blue against a near-black one, where it is the most saturated thing in a column of
+# dim text. The light entry keeps its chroma and takes the lightness shift alone.
+#
+# It is a desaturation rather than a neutral: hue stays at 222.5, so this is still the
+# palette's cool cast with the volume down rather than a grey imported from outside it.
+# The recession survives and improves — muted-to-body-text goes 0.122 → 0.133 in
+# OKLab, and muted-to-`rx-accent-node-dim`, the other run in the same log line, goes
+# 0.175 → 0.153, both comfortably past the 0.10 floor.
+
+# `rx-bg-row-stripe` is the shading on alternating rows of the channel and node lists,
+# and it exists because the version that was mixed on the fly was invisible in the
+# light theme. The rule was `$rx-bg-surface-alt 25%`, which is what RxOnly mixes for
+# `.channels-list li:nth-child(odd)` and its nodes twin — and mirroring the *recipe*
+# turned out not to mirror the *result*. Measured as OKLab lightness off the surface
+# the rows sit on, that wash is a step of **0.032 in the dark palette and 0.0025 in the
+# light one**: thirteen times less, which is nothing. So the light sidebar read as one
+# flat slab with no alternation in it, which is the second half of what Jason saw.
+#
+# An opaque colour per theme rather than a percentage, because a percentage cannot be
+# tuned per theme — Textual's stylesheet has no way to ask which palette is loaded, and
+# the palette is the layer that knows.
+#
+# **The dark entry is not a new colour: it is the one the mix was already producing,
+# written down.** `$rx-bg-surface-alt 25%` over `rx-bg-app` paints #130E08, which is
+# `oklch(0.168 0.0147 72.24)` — so the dark rows are exactly where Jason asked them to
+# stay: "I want to keep the alternating colors of the channels and nodes rows". The
+# light entry is that step of 0.0379 in lightness taken the other way off its own page,
+# at `rx-bg-surface-alt`'s chroma and hue, which is what the mix would have reached for.
+# The two land within a degree of each other in hue and within 0.003 in chroma, so the
+# stripe is one quiet warm shading in both themes rather than two colours.
+#
+# **The stripe is also the only fill left in the sidebar, which is the other half of
+# the fix**; the two lists no longer paint a background of their own. See the note on
+# `#channels, #nodes` in mesh_console.tcss, which has the arithmetic for the slab that
+# was there and why it was worse in the light theme.
+
+# `rx-accent-node` moved in the light palette on 2026-08-13, and rxonly.css moved
+# first: the full reasoning is in the comment there. The short of it is that the light
+# entry was the dark entry copied — 0.8042 against 0.8029 — and had never been checked
+# against a near-white page, where it managed **1.69:1**. This suite's word for "a
+# node" was therefore unreadable in the light theme in both interfaces at once: every
+# sidebar row here, every `.node-link` there, and every node id in the log viewer.
+#
+# **That fix put it at lightness 0.60 and called it a gamut floor, and the floor was
+# the value's, not the hue's.** Below 0.60 the *chroma* leaves sRGB, not the colour —
+# so the way past it is to give chroma up rather than lightness, which is what the
+# terminal lift above does: 0.54 at chroma 0.110, against a boundary of 0.1115. 4.62:1
+# now, and still the same yellow. rxonly.css keeps 0.60 and 0.12, which is the most it
+# can have while a browser and this file still agree on what the colour is.
+#
+# Found by the suite testbed, which is also where the arithmetic above is asserted.
 
 # `rx-warning` was `oklch(… 70)` in both palettes and moved to hue 50 on 2026-08-07.
 # It was an amber sitting eleven degrees of hue off `--color-accent-node`, which is
@@ -105,54 +196,29 @@ LIGHT_PALETTE = {
 # together, `[WARNING]` in the marker column and node ids through the message beside
 # it. In the dark palette they were 0.060 apart in OKLab, which is a few times the
 # just-noticeable difference and nowhere near far enough for two runs that mean
-# unrelated things. At hue 50 the dark pair is 0.117 apart, and orange is what
+# unrelated things. At hue 50 the dark pair is 0.114 apart, and orange is what
 # `[WARNING]` should have looked like anyway. Jason's, having read one.
 #
 # The cost is on the other side, and it is real: hue 50 walks toward `rx-error` at
-# hue 27, so the light palette's warning-to-error distance falls from 0.137 to 0.081.
+# hue 27, so the light palette's warning-to-error distance falls from 0.137 to 0.084.
 # That is still well clear, the two levels are also told apart by the word inside the
-# brackets, and the light entry buys back some legibility on the way — 3.55:1 against
+# brackets, and the light entry buys back some legibility on the way — 4.55:1 against
 # `rx-bg-surface` where the old amber managed 3.16:1.
 
-# **`rx-text-primary` and `rx-text-muted` are brighter in the dark palette here than
-# on the web, and that is the only place this file diverges on purpose.** Jason read
-# the console over SSH with truecolor finally reaching it and found everything a
-# little dim — which it was, and not evenly: at 4.79:1 against the page, body text was
-# the second-dimmest entry in the palette while six others sat between 7.7:1 and
-# 11.9:1. Body text is most of the characters on any screen in this program, so the
-# palette read as dim because the colour carrying it was.
+# **The reds and oranges are the tightest family here, and the uniform lift is what
+# let them move at all.** `rx-accent-channel` was the other genuinely dim entry at
+# 3.61:1 dark, and it had been looked at and deliberately left alone: lifting it on its
+# own to 0.60 closed the gap to `rx-error` from 0.082 to 0.060 — the same distance the
+# note above rejects as "nowhere near far enough" — and moving `rx-error` to keep that
+# gap then closed `rx-warning`/`rx-error` in turn. Every lift in this family cost a
+# distance something else depended on.
 #
-# A terminal is a fair reason for the two mediums to differ here rather than a
-# workaround. The same value is thinner on screen in a terminal than in a browser —
-# one weight, no subpixel positioning, a fixed cell — and the console is looked at in
-# a dark room over SSH where RxOnly is looked at in a browser. **Only the dark palette
-# moves**; the light one is a bright page in both mediums and is untouched.
-#
-# **The ceiling on body text is `rx-link`, not taste.** Lifted to 0.68 — which is what
-# it wanted on contrast alone, 7.14:1 — it lands 0.047 from `rx-link` in OKLab, and
-# `rx-link` is the double border drawn around the log viewer and the colour of `Self`
-# inside it. That is the same clash this palette already fixed once: INFO left
-# `rx-link` for `rx-outbound` in August precisely because the busiest run in the pane
-# was the colour of the frame it sat in, at a distance of 0.106. 0.62 is the most
-# lightness that keeps the pair at 0.103, and it buys 4.79:1 → 5.69:1. Going further
-# means moving `rx-link` too, which is a second divergence and a separate decision.
-#
-# `rx-text-muted` follows to 0.50 — 2.40:1 → 3.44:1 — because it is the timestamp on
-# every line and the second-largest run of characters in the viewer. It goes up by more
-# than body text does, so the gap between the two narrows: 0.162 to 0.122 in OKLab. That
-# is deliberate and it is the limit — the recession has to survive, and 0.122 is still
-# comfortably past the ~0.10 this file treats as the floor for two runs that mean
-# different things. Lifting muted any further would start closing on the text it exists
-# to sit quietly beside.
-#
-# **The reds and oranges were looked at and deliberately left alone.** `rx-accent-channel`
-# is the other genuinely dim entry at 3.61:1, but it sits 0.082 from `rx-error` already
-# and lifting it to 0.60 closes that to 0.060 — the same distance this file rejects in
-# the `rx-warning` note below as "a few times the just-noticeable difference and nowhere
-# near far enough". Moving `rx-error` to keep the gap then closes `rx-warning`/`rx-error`
-# from 0.124 to 0.076. That family is packed, every lift in it costs a distance
-# something else depends on, and a channel name is a short sparse run rather than a
-# column of text. Not worth it.
+# Shifting all three together costs none of them. Channel is 4.46:1 dark and 4.55:1
+# light now, and channel-to-error is 0.082 dark and 0.048 light — the same two numbers
+# as before, because a common shift in L cannot change them. Those two are under this
+# file's 0.10 floor and were before; what tells a channel name from an error is that
+# one is a short label in a sidebar and the other is a bracketed word in a log column,
+# which is the argument that has always been carrying them.
 
 # `rx-accent-node-dim` is `rx-accent-node` with the volume down, and it exists for
 # exactly one run: the short name the collector puts after a node id in the tidy log,
@@ -167,21 +233,21 @@ LIGHT_PALETTE = {
 #
 # **The lightness moves in opposite directions between the two themes, and that is
 # the point of having two entries rather than one.** Dark goes down from the accent
-# (0.8029 → 0.62) and light goes *up* (0.60 → 0.68), because receding means toward
+# (0.8529 → 0.67) and light goes *up* (0.54 → 0.62), because receding means toward
 # the surface and the surfaces are at opposite ends. The light value is the one that
-# needed care: at 2.46:1 against `rx-bg-surface` it sits in the same band as
-# `rx-text-muted`'s 2.43:1, where two of the alternatives tried were dimmer than the
-# muted colour they were replacing — 2.11:1 and 1.90:1, the second of those in the
-# neighbourhood of the 1.69:1 fault that got `rx-accent-node`'s light entry retuned
-# in August. Dark is 5.42:1.
+# needed care: it has to stay clear of `rx-text-muted`, which is the colour of the
+# timestamp on the same line, and the two sit 0.117 apart in OKLab with 3.11:1 against
+# `rx-bg-surface` against muted's 3.06:1 — a real but slim ordering, and the one the
+# testbed asserts. Dark is 6.58:1.
 
 # `rx-on-accent` is the text colour that sits on the row cursor, and it is dark in
-# both palettes rather than inverting like everything else. That is because the
-# cursor's background does not invert: it is `--color-link`, which rxonly.css
-# defines as the same `oklch(72% 0.07 210)` in both of its theme blocks. Dark text
-# on that blue is about 8:1; Textual's own `auto` picks white for it, which is
-# nearer 2:1. One colour is correct for both themes here precisely because the
-# background under it is one colour in both.
+# both palettes rather than inverting like everything else. **It used to be able to
+# say that the background under it does not invert either**: the cursor's background
+# is `--color-link`, which rxonly.css defines as the same `oklch(72% 0.07 210)` in
+# both of its theme blocks. The terminal lift ended that — `rx-link` is 0.77 here in
+# the dark palette and 0.66 in the light one — so the reason is now the weaker one
+# that both of those are light enough for dark text: 9.97:1 and 6.64:1. Textual's own
+# `auto` picks white for this, which is nearer 2:1 in both.
 
 # `--color-bg-below-surface` was what `.device-bar` took in rxonly.css, and it is the
 # one entry here whose story has run backwards. It was defined only in that
@@ -201,6 +267,11 @@ LIGHT_PALETTE = {
 # read from this side only. Chosen for it because it is the one background in the
 # palette that steps the *same* distance off the page in both themes, which is the
 # property that made it wrong for a header and right for a row.
+#
+# `rx-bg-row-stripe` above is the same idea reached from the other end, and the two
+# are worth reading together: that entry could not be one value in both themes and had
+# to be tuned twice, because it is measured off the page rather than the page's own
+# distance off something else.
 
 
 def _theme(name: str, palette: dict[str, str], *, dark: bool) -> Theme:

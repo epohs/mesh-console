@@ -10,13 +10,14 @@
  * `$rx-*` is the palette; the plain Textual tokens ($surface, $block-cursor-*)
  * are the ones it is right to let the framework derive.
  *
- * **Two entries break that on purpose and only in the dark palette**:
- * `$rx-text-primary` and `$rx-text-muted` are brighter here than on the web,
- * because a terminal renders the same value thinner than a browser does and this
- * one is read over SSH in the dark. theme.py's note has the reasoning, the ceiling
- * (`$rx-link`, which body text must not close on) and the numbers. **Every
- * contrast figure quoted in this file is a dark-palette figure unless it says
- * otherwise, and the dark ones moved when those two did** — restated 2026-08-26.
+ * **Every foreground breaks that on purpose, in both palettes, by one number**:
+ * `oklch()` lightness is +0.05 here in the dark theme and −0.06 in the light one, at
+ * RxOnly's own hue and chroma, because a terminal renders the same value thinner than
+ * a browser does and both themes were read on the pi and found hazy. theme.py's note
+ * has the reasoning and the numbers; the four backgrounds are untouched and still match
+ * the web exactly. **Every contrast figure quoted in this file is a dark-palette figure
+ * unless it says otherwise, and all of them moved when the palette did** — restated
+ * 2026-08-27.
  *
  * Vertical space follows the same source. RxOnly's sidebar sets
  * `gap: var(--space-lg)` between its channels panel and its nodes panel and
@@ -346,12 +347,42 @@ ChannelItem.unread {
   color: $rx-accent-node;
 }
 
-/* Alternating row shading, the same 25% of `--color-bg-surface-alt` over whatever is
- * beneath that RxOnly mixes for `.channels-list li:nth-child(odd)` and its nodes
- * twin. Textual has no `nth-child`, so which rows are shaded is decided where the
- * rows are built — see `striped()` in widgets.py — and this rule only says what the
- * shading is. A percentage on a background is Textual's own way of writing
- * `color-mix(…, transparent)`, so the two stylesheets say the same thing.
+/* **The two lists paint no background of their own, so the only fill in the sidebar
+ * is a stripe or a cursor.** Jason's, from the light theme, where the fill this
+ * removes read as "a solid background color behind the nodes and the channels" — and
+ * it was: `ListView` sets `background: $surface`, a step off `--color-bg-app`, and
+ * `ListView:focus` adds `background-tint: $foreground 5%` over the whole widget.
+ * Together they painted #E6E7E3 where the sidebar around them paints #F5F3F2, so a
+ * focused list was a slab with a colour rather than rows on a page.
+ *
+ * **The dark theme hid this for the same reason it hides everything: it is nearly
+ * black already.** The slab measures 0.0127 in OKLab lightness off the page there
+ * against 0.0203 in the light theme, and the focus tint lifts a dark page where it
+ * darkens a light one — a wash of a *teal text colour* over a near-white sidebar.
+ * `#messages` had both turned off for exactly this in the note further down, and that
+ * note said the two sidebar lists keep theirs because "their stripes are mixed against
+ * the surface they sit on". That is no longer the reason it was: see the stripe below,
+ * which is an opaque colour now and mixed against nothing.
+ */
+
+#channels, #nodes {
+  background: transparent;
+  background-tint: transparent;
+}
+
+/* Alternating row shading, which RxOnly mixes for `.channels-list li:nth-child(odd)`
+ * and its nodes twin. Textual has no `nth-child`, so which rows are shaded is decided
+ * where the rows are built — see `striped()` in widgets.py — and this rule only says
+ * what the shading is.
+ *
+ * **It was `$rx-bg-surface-alt 25%`, the same recipe RxOnly uses, and mirroring the
+ * recipe did not mirror the result.** That wash is a step of 0.032 in OKLab lightness
+ * off the surface in the dark palette and 0.0025 in the light one — thirteen times
+ * less, which is nothing, and the light sidebar had no visible alternation in it at
+ * all. `$rx-bg-row-stripe` is an opaque colour tuned once per theme instead, at the
+ * step the dark stripe already had, so the dark rows are where Jason asked them to
+ * stay and the light rows finally match them. theme.py's note has the arithmetic and
+ * why a percentage could not be made to do this.
  *
  * Class-only on purpose: it has to catch the "No nodes" placeholder as well as the
  * two row widgets, and all three are the odd first row when they are alone.
@@ -359,7 +390,7 @@ ChannelItem.unread {
 
 #channels > .stripe,
 #nodes > .stripe {
-  background: $rx-bg-surface-alt 25%;
+  background: $rx-bg-row-stripe;
 }
 
 /* The cursor row, which has to be said after the stripe and outrank it.
@@ -408,7 +439,7 @@ ChannelItem.unread {
 
 #channels > ChannelItem.-highlight.stripe,
 #nodes > NodeItem.-highlight.stripe {
-  background: $rx-bg-surface-alt 25%;
+  background: $rx-bg-row-stripe;
 }
 
 /* Every combination spelled out, because the reset above is more specific than a
@@ -428,18 +459,18 @@ ChannelItem.unread {
  * of what "it loses the black text" was.
  *
  * **Black could not simply be added to the tint**, which is the obvious version of
- * this and is unreadable: `$rx-on-accent` on the blurred bar is 1.71:1 dark. The bar
+ * this and is unreadable: `$rx-on-accent` on the blurred bar is 1.85:1 dark. The bar
  * had to become the light one for dark text to be possible on it at all — see the
  * note under the `:focus` rule below, which has said exactly this about the tint since
  * before there was a `current` class to apply it to.
  *
  * What that buys, measured on the blurred bar it replaces and then on this one:
- * the channel red went 2.11:1 → 8.33:1 in the dark palette, the node yellow
- * 1.29:1 → 8.33:1 in the light one, and the second line of a node row — the worst of
- * them, and the reason `.node-last-seen` needs its own rule below — 1.4:1 → 8.33:1.
- * One value in both themes, because the background under it is one value in both:
- * `$block-cursor-background` is `$primary`, which is `$rx-link`, which rxonly.css
- * defines identically in its two theme blocks. See the note on `rx-on-accent` in
+ * the channel red went 2.41:1 → 9.97:1 in the dark palette, the node yellow
+ * 3.36:1 → 6.64:1 in the light one, and the second line of a node row — the worst of
+ * them, and the reason `.node-last-seen` needs its own rule below — 2.27:1 → 9.97:1.
+ * One value in both themes, because dark text is right on the bar in both:
+ * `$block-cursor-background` is `$primary`, which is `$rx-link`, and the two palettes
+ * put dark text at 9.97:1 and 6.64:1 on it. See the note on `rx-on-accent` in
  * theme.py, which worked this out for the cursor and is why the colour exists.
  *
  * **The cost is that a focused list now paints its cursor and its current row the
@@ -487,7 +518,7 @@ ChannelItem.unread {
  * outright. So the name above it turned dark and the timestamp stayed a dim teal.
  *
  * It was the least legible thing on either mark and had been on the cursor all along:
- * muted on the full bar is 2.42:1 in the dark palette and **1.18:1 in the light one**,
+ * muted on the full bar is 2.37:1 in the dark palette and **1.19:1 in the light one**,
  * where the two colours very nearly meet. Both marks are named here rather than only
  * the new one, because the fault is the same fault and fixing half of it would have
  * left the reader's own cursor row as the illegible case.
@@ -578,9 +609,9 @@ ChannelItem.unread {
  * there.
  *
  * The glyph is `$rx-text-secondary` rather than RxOnly's `--color-text-muted`, and the
- * chip is why: muted on this fill is 2.65:1 in the dark palette, which is a mark you
+ * chip is why: muted on this fill is 3.23:1 in the dark palette, which is a mark you
  * cannot find. RxOnly's button is transparent until hovered, so its muted glyph sits
- * on the field and reads fine there. Secondary manages 9.17:1 dark and 3.45:1 light on
+ * on the field and reads fine there. Secondary manages 10.76:1 dark and 4.44:1 light on
  * the chip, and is this stylesheet's colour for chrome that labels without shouting.
  *
  * The colours are `link-*` because the glyph is a span carrying a `@click` — see
@@ -709,8 +740,10 @@ ChannelItem.unread {
  * The rows are unaffected: a stripe, a cursor and an unread accent all paint
  * themselves, and none of them was reading the panel's colour.
  *
- * The two sidebar lists keep theirs. They are a column of their own with a divider
- * to prove it, and their stripes are mixed against the surface they sit on.
+ * **The two sidebar lists have since followed**, and the argument for their keeping a
+ * fill — a column of their own with a divider to prove it, and stripes mixed against
+ * the surface they sat on — did not survive the light theme, where the same two rules
+ * painted a slab you could see. See the note on `#channels, #nodes` above.
  */
 
 #messages {
@@ -758,14 +791,14 @@ ChannelItem.unread {
  *
  * **`$rx-text-secondary` rather than `$rx-text-muted`, and the band is why.** Muted is
  * the right colour for metadata sitting on the page — a timestamp, a last-seen line —
- * and it is 3.44:1 there by design, the same recession RxOnly gives the same elements.
- * On this fill it was **2.65:1 in the dark palette and 2.35:1 in the light one**: the
+ * and it is 4.20:1 there by design, the same recession RxOnly gives the same elements.
+ * On this fill it was **3.23:1 in the dark palette and 2.96:1 in the light one**: the
  * worst contrast anywhere in the interface, on the one line that is not metadata at
  * all but an instruction the reader is meant to act on.
  *
  * Which is the same fault the selected sidebar row had, one rule up — a colour chosen
  * against the page, reused on a raised band, where the band closes the gap instead of
- * opening it. Secondary on this fill is 9.17:1 and 3.45:1, and it is already this
+ * opening it. Secondary on this fill is 10.76:1 and 4.44:1, and it is already this
  * stylesheet's colour for chrome that has something to say without shouting: the two
  * panel headings and the device bar.
  *
@@ -836,16 +869,16 @@ MessageItem {
  * it exactly that way — arrows plainly moving something, nothing on screen saying
  * what.
  *
- * It was `$rx-link` for one commit — 8.33:1, the colour `primary` and therefore the
+ * It was `$rx-link` for one commit — 9.97:1, the colour `primary` and therefore the
  * sidebar's own row cursor derive from — and is `$rx-text-primary`, **the colour of the
- * message text itself**, at Jason's pick between those two. 5.69:1 in the dark palette
- * and 3.36:1 in the light one, which is the trade: a third less contrast than
- * `$rx-link` in the dark, half again more in the light, where `$rx-link` is one fixed
- * value that never inverted and only ever managed 2.19:1. A mark in the text's own
+ * message text itself**, at Jason's pick between those two. 6.89:1 in the dark palette
+ * and 4.28:1 in the light one, which is the trade: a third less contrast than
+ * `$rx-link` in the dark, half again more in the light, where `$rx-link` is the palette's
+ * one near-illegible foreground and manages 2.74:1. A mark in the text's own
  * colour also reads as belonging to the message rather than to the framework.
  *
  * **One strength, where `$rx-link` had two, and the hue is what forced it.** 50% of
- * this colour over the page is 2.16:1 — within touching distance of the 1.13 that
+ * this colour over the page is 2.45:1 — within touching distance of the 1.13 that
  * started all this — so a fainter unfocused variant could not be had in blue without
  * reintroducing the fault. It is not needed either: the focus rule under the
  * breadcrumbs answers "does this pane have the keyboard" on its own now, which is the
@@ -861,7 +894,7 @@ MessageItem {
  * **Not a background, and that reasoning still holds.** A message is several lines
  * of header, reply bar, text and pills, each coloured against the page it sits on,
  * and none of them was picked to sit on a lifted band. `$rx-text-primary` over the
- * band was 1.46:1 dark and 1.54:1 light, against the 5.69:1 and 3.36:1 the same text
+ * band was 1.45:1 dark and 1.56:1 light, against the 6.89:1 and 4.28:1 the same text
  * gets over the page. An edge costs the text nothing.
  */
 
@@ -950,9 +983,26 @@ MessageHeader > .message-header--node {
  * RxOnly gives it `background-color: color-mix(in oklch, var(--color-bg-surface-alt)
  * 25%, transparent)` and pulls it out to the card's edges with negative margins, so
  * it reads as a strip the message sits on top of rather than as the message's own
- * first line. `$rx-bg-surface-alt 25%` is that colour; `width: 100%` is as far as the
- * strip can go here, since the row's one column of padding is what keeps the accent
- * bar off the text.
+ * first line. `width: 100%` is as far as the strip can go here, since the row's one
+ * column of padding is what keeps the accent bar off the text.
+ *
+ * **`$rx-bg-row-stripe` rather than that mix, and it is the same substitution the
+ * sidebar rows made.** Note that rxonly.css uses *one* recipe for both marks — this
+ * bar and `.channels-list li:nth-child(odd)` are the same `surface-alt 25%` there — so
+ * one token for both is what mirroring it looks like, and the reason for the swap is
+ * the reason given at the stripe above: over a near-white page that mix is a step of
+ * 0.0025 in OKLab lightness, which is nothing, and the strip simply was not on screen
+ * in the light theme. **The dark value is byte-identical** — `$rx-bg-row-stripe` is
+ * dark's own mix written down — so nothing about the dark reply bar moves.
+ *
+ * What it costs is the one number worth stating: `$rx-text-muted` on the strip is
+ * 4.00:1 dark and **2.90:1 light**, against 4.20:1 and 3.25:1 for the same text on the
+ * bare page. A visible wash under text chosen for the page takes a little contrast
+ * rather than adding it — that is the pattern this stylesheet has been caught by
+ * before, and the reason it is tolerated here and not on `#messages-status` is that
+ * this is a quoted excerpt and that was an instruction. The light figure is also still
+ * ahead of where light muted text sat anywhere before 2026-08-27, which was 2.43:1 on
+ * a surface. `testbed/tests/test_readability.py` pins both halves of that.
  *
  * One line, always. A reply bar that wrapped would be a quotation competing with the
  * message quoting it — `format_reply_excerpt` already cuts at RxOnly's 120
@@ -961,7 +1011,7 @@ MessageHeader > .message-header--node {
 
 .message-reply-bar {
   width: 100%;
-  background: $rx-bg-surface-alt 25%;
+  background: $rx-bg-row-stripe;
   color: $rx-text-muted;
   text-wrap: nowrap;
   text-overflow: ellipsis;
@@ -1321,8 +1371,8 @@ LogViewerScreen {
  * whole thing — so the busiest level in the log was the colour of the frame it
  * was inside. The green pushes it to 0.141 from DEBUG and 0.161 from the message,
  * and in the light palette it fixes a genuine legibility fault on the way:
- * `$rx-link` is one value in both themes and manages 2.06:1 on a light surface,
- * where `$rx-outbound` manages 3.43:1. Jason's call.
+ * `$rx-link` is the palette's dimmest foreground on a light surface at 2.58:1,
+ * where `$rx-outbound` manages 4.42:1. Jason's call.
  *
  * **What green already means is "yours"** — `.message-header--node-outbound`, the
  * sender's name on a message this device sent. Two meanings for one colour, and

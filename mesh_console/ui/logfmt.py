@@ -232,8 +232,9 @@ RECORD_KEYS = {"Self": "self", "Node": "record", "New Node": "record-new"}
 # **No whitespace inside, and four characters at the most, and both are what keep
 # the log's other brackets out of it.** `Undecryptable packet ... first from
 # !ccc696cf (via mqtt)` puts a two-word bracket in exactly this position and it
-# is prose, not a name; `TX !4359022c (archived): ...` puts a one-word bracket
-# there and that is prose too. Four is the firmware's own cap on a short name —
+# is prose, not a name; `TX !4359022c (archived): ...` — the untidy log's outbound
+# line, and the tidy one's until 2026-08-27 — puts a one-word bracket there and
+# that is prose too. Four is the firmware's own cap on a short name —
 # the field is four bytes, which is four characters or one emoji — so the length
 # is not a guess, and `(archived)` fails it by twice over. A short name with a
 # space in it goes unpainted, which is the answer this module gives everywhere it
@@ -251,6 +252,10 @@ NODE_NAME = re.compile(r" (\([^()\s]{1,4}\))")
 # ...` and `Skip: overheard DM from !x` are excluded because the label may not
 # cross a colon, and in both of those the first colon comes first.
 #
+# The one line that fits this shape and is not a channel is the outbound `Self >
+# !4359022c (96cf): ...`, where the run before the id is `Self >`. It is excluded
+# by being matched first, not by the pattern — see `OUTBOUND_MARK`.
+#
 # Non-greedy, and `!` excluded from the label, so a channel whose name has a
 # space in it — `My Channel !hex: hi` — is claimed whole rather than from the
 # last word. Matched at the start of the message only, like the record words, and
@@ -258,6 +263,38 @@ NODE_NAME = re.compile(r" (\([^()\s]{1,4}\))")
 CHANNEL_MARK = re.compile(
   r"([^\s:][^:!]*?) +(?=![0-9a-fA-F]{8}(?![0-9A-Za-z])(?: \([^()\s]{1,4}\))?:)"
 )
+
+# The head of an *outbound* traffic line, which the collector writes in one place
+# — `_log_outbound` — and in two shapes:
+#
+#   Self > NCMesh: 👋                        a channel message we sent
+#   Self > !4359022c (96cf): on my way       a direct message we sent
+#
+# Two runs, matched in two steps, because only the first of them is always there.
+# `Self` is the word `RECORD_MARK` already paints on `Self !eeb826a4 updated:`
+# and it takes the same colour here for the same reason — it is this device — but
+# it cannot be that pattern: the lookahead there insists on a node id, and what
+# follows this one is an arrow. **The arrow is the whole of the claim.** `Self`
+# alone opens somebody's prose (`Self test passed`); `Self >` is a direction, and
+# the collector writes it nowhere else.
+#
+# `OUTBOUND_TARGET` is then the run the arrow points at, and it is deliberately
+# the same shape as `CHANNEL_MARK`'s label — a run that may not cross a colon,
+# closed by one — because it is the same thing: the channel name a received line
+# leads with. **A leading `!` is excluded and that is what handles the second
+# shape:** a direct message's target is a node id, the id loop in `highlight`
+# paints it and the name after it, and this pattern simply fails to match rather
+# than claiming a run that is already somebody's. So a DM line gets `Self` in the
+# frame's colour and its id in the node yellow, which is what the inbound `DM
+# !4359022c (96cf):` line looks like from the other side.
+#
+# **Tried before `CHANNEL_MARK` and returning, which is not a preference.** On
+# the direct-message shape `CHANNEL_MARK` matches: `Self >` is a run before a
+# node id that the id's own colon closes, so tried first it would paint the word
+# `Self >` in the channel red. The order is what makes the more specific pattern
+# win.
+OUTBOUND_MARK = re.compile(r"(Self) +> +(?=[^\s:])")
+OUTBOUND_TARGET = re.compile(r"([^\s:!][^:!]*?)(?=:)")
 
 
 
@@ -713,6 +750,19 @@ class LogHighlighter(Highlighter):
     record = RECORD_MARK.match(plain, start)
     if record is not None:
       self._paint(text, RECORD_KEYS[record.group(1)], record.start(1), record.end(1))
+      return
+
+    # Or a line about a message this collector sent: `Self > NCMesh: 👋`. Both of
+    # its runs are painted here rather than one of them being left to the channel
+    # rule below, because the shape is `Self` *and* what it sent to, and on the
+    # direct-message shape there is nothing for the second paint to claim — see
+    # `OUTBOUND_MARK`, which also says why this is tried first.
+    outbound = OUTBOUND_MARK.match(plain, start)
+    if outbound is not None:
+      self._paint(text, "self", outbound.start(1), outbound.end(1))
+      target = OUTBOUND_TARGET.match(plain, outbound.end())
+      if target is not None:
+        self._paint(text, "channel", target.start(1), target.end(1))
       return
 
     # Or, on a traffic line, the channel it came in on — the same red the sidebar

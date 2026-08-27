@@ -1435,6 +1435,13 @@ LogViewerScreen {
  * collector talking about its own radio — the id beside it keeps the node yellow,
  * so the pair reads as "this one, ours".
  *
+ * **Since 2026-08-27 it is also the first word of an outbound traffic line** —
+ * `Self > NCMesh: 👋`, which replaced `TX CH1 (archived):`. The same word means
+ * the same thing in both: the device this is plugged into. What follows the arrow
+ * is whatever a *received* line would have led with, so it takes that run's own
+ * colour — the channel red below, or the node yellow when the message was a DM —
+ * and the line reads as ours, then the row it went to.
+ *
  * `--record` and `--record-new` are the other two words in that position, added
  * 2026-08-26 when the collector put the node id first so that the ids of one kind
  * of record would share a column: `Node !ccc696cf (96cf) updated:` and `New Node
@@ -1474,8 +1481,8 @@ LogViewerScreen {
  * of the four candidates tried were dimmer on a light page than the muted colour
  * they were replacing, which is the fault this palette has already had once.
  *
- * `--channel` is the channel a message arrived on, at the head of a traffic line,
- * in `$rx-accent-channel` — the same red `#channels > ChannelItem` gives a
+ * `--channel` is the channel a message arrived on — or went out on, at the head
+ * of the `Self >` line above — in `$rx-accent-channel` — the same red `#channels > ChannelItem` gives a
  * channel in the sidebar, and the same one RxOnly gives `.channel-link`. **This
  * is the third borrowing of the same idea and the reason the first two were
  * worth writing down:** the pane now says "channel" in red, "node" in yellow and

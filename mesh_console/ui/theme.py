@@ -220,16 +220,24 @@ LIGHT_PALETTE = {
 # one is a short label in a sidebar and the other is a bracketed word in a log column,
 # which is the argument that has always been carrying them.
 
-# `rx-accent-node-dim` is `rx-accent-node` with the volume down, and it exists for
-# exactly one run: the short name the collector puts after a node id in the tidy log,
-# the `(96cf)` in `Node !ccc696cf (96cf)`. Same hue in both themes — 81.12, this
-# suite's word for "a node" — at about half the chroma and a lightness that steps
-# toward the page rather than away from it. So it is recognisably the node colour and
-# recognisably not the id's own, which is the whole job: the pair is one node named
-# twice and the id is the half that should be the anchor.
+# `rx-accent-node-dim` is `rx-accent-node` with the volume down, and it exists for one
+# shape: a node named twice in a row, the second naming quieter than the first. Same hue
+# in both themes — 81.12, this suite's word for "a node" — at about half the chroma and
+# a lightness that steps toward the page rather than away from it. So it is recognisably
+# the node colour and recognisably not the loud one, which is the whole job: the pair is
+# one node and the first half is the anchor.
 #
-# It is derived rather than borrowed because RxOnly never puts a name beside an id —
-# `.node-link` there is a name *or* an id, one run, and it takes the accent whole.
+# **Two runs take it, and the second arrived 2026-08-27.** The first is the short name
+# the collector puts after a node id in the tidy log, the `(96cf)` in
+# `Node !ccc696cf (96cf)`. The second is the short name after a long one on a message's
+# top row — `MBinNC Mobile 6 v4 2670 [NCMesh.net] (MBM6)`, where the whole forty
+# characters used to be one flat accent. See `.message-header--node-short` in the
+# stylesheet: the argument is the one written above, and finding it a second time is
+# what makes it the entry's reason rather than the log viewer's.
+#
+# It is derived rather than borrowed because RxOnly never dims the second naming — it
+# has the same `Long Name (SHORT)` in its own message list and gives the run one
+# `--color-accent-node`, and `.node-link` is a name *or* an id, one run, accent whole.
 #
 # **The lightness moves in opposite directions between the two themes, and that is
 # the point of having two entries rather than one.** Dark goes down from the accent
@@ -239,6 +247,11 @@ LIGHT_PALETTE = {
 # timestamp on the same line, and the two sit 0.117 apart in OKLab with 3.11:1 against
 # `rx-bg-surface` against muted's 3.06:1 — a real but slim ordering, and the one the
 # testbed asserts. Dark is 6.58:1.
+#
+# The message row put the same pair on `rx-bg-app` instead, since the message list
+# paints no background of its own, and the ordering holds there too: 3.31:1 against
+# muted's 3.25:1, 6.67:1 dark. Same slim margin, same direction — the entries move
+# together off either background because the two differ by 0.0139 in lightness.
 
 # `rx-on-accent` is the text colour that sits on the row cursor, and it is dark in
 # both palettes rather than inverting like everything else. **It used to be able to

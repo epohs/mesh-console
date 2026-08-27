@@ -54,6 +54,37 @@ def format_time_short(unix_timestamp: Optional[int]) -> str:
 
 
 
+def format_node_identity_parts(node: dict[str, Any]) -> tuple[str, str]:
+  """A node split into the run that identifies it and the quieter one beside it.
+
+  Same fall-through as `format_node_display_name` — which is written in terms of
+  this, so the two can never disagree about what a node is called — reported as two
+  strings instead of one: what the reader is meant to read first, and the parenthesised
+  short name after it, or `""` when there is nothing in the parentheses.
+
+  **The split is by which run is the most descriptive thing known about the node, not
+  by which column it came out of.** `Long Name (SHORT)` splits; a node with only a
+  short name is `("SHORT", "")` and a node with neither is `("!5d81cc30", "")` — the
+  primary is whatever survived the fall-through, because the caller colouring these
+  is marking the identifier and not the long-name column. That is Jason's rule stated
+  from the calling side: the most descriptive version of the identifier is the one that
+  stands out.
+
+  The second element carries its own leading space and its own parentheses, so
+  concatenating the pair is exactly the one-string form. A caller that wants to
+  colour the two differently must not have to reassemble the punctuation.
+  """
+  long_name = node.get("long_name") or node.get("from_node_long_name")
+  short_name = node.get("short_name") or node.get("from_node_short_name")
+  node_id = node.get("node_id") or node.get("from_node")
+
+  if long_name and short_name:
+    return long_name, f" ({short_name})"
+  return long_name or short_name or node_id or UNKNOWN_NODE, ""
+
+
+
+
 def format_node_display_name(node: dict[str, Any]) -> str:
   """A node as "Long Name (SHORT)", falling back through short name to hex id.
 
@@ -61,19 +92,7 @@ def format_node_display_name(node: dict[str, Any]) -> str:
   because both describe the same node and the interface shouldn't have to care
   which query it came from.
   """
-  long_name = node.get("long_name") or node.get("from_node_long_name")
-  short_name = node.get("short_name") or node.get("from_node_short_name")
-  node_id = node.get("node_id") or node.get("from_node")
-
-  if long_name and short_name:
-    return f"{long_name} ({short_name})"
-  if long_name:
-    return long_name
-  if short_name:
-    return short_name
-  if node_id:
-    return node_id
-  return UNKNOWN_NODE
+  return "".join(format_node_identity_parts(node))
 
 
 

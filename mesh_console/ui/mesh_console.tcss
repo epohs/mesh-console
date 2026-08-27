@@ -978,6 +978,38 @@ MessageHeader > .message-header--node {
   color: $rx-accent-node;
 }
 
+/* The short name in the parentheses after that, dimmed, and it is the second use
+ * `$rx-accent-node-dim` has ever had — the first is the log viewer's `--name`, the
+ * `(96cf)` in `Node !ccc696cf (96cf)`. **Same run, same argument, one interface later**:
+ * a node named twice side by side, where giving the second naming the first's colour
+ * turns a short bright anchor into a long even one with nothing to fix on.
+ *
+ * Which was the complaint. `MBinNC Mobile 6 v4 2670 [NCMesh.net] (MBM6)` in one flat
+ * yellow read *dimmer* than `RX1 (RX1)` in the identical yellow two panels to its left,
+ * and nothing about the colour had changed — see the note in `MessageHeader`, which is
+ * where the split is decided and why. Jason's, 2026-08-27, from a screenshot of the two
+ * lists side by side.
+ *
+ * **The rule is on the short name, not on the parentheses' contents**, and that
+ * distinction is load-bearing: `format_node_identity_parts` hands this class a run only
+ * when the node has a long name for it to sit behind. A node the archive knows by short
+ * name alone, or by nothing but its hex id, has that in `$rx-accent-node` above and
+ * nothing here at all — the most descriptive identifier there is takes the bright
+ * colour whatever kind of identifier it happens to be.
+ *
+ * Contrast, since the dim colour is arriving on a background it has not been on before
+ * — the message list paints `transparent`, so this is against `$rx-bg-app` rather than
+ * the log viewer's surface. 6.67:1 dark and 3.31:1 light, past this stylesheet's 3:1
+ * floor in both. The number that actually needed watching is the light one against
+ * `$rx-text-muted`, which is the timestamp at the other end of this same row: 3.31:1
+ * against 3.25:1 — the slim ordering theme.py writes down for those two, holding on
+ * the page as well as on the surface it was measured against.
+ */
+
+MessageHeader > .message-header--node-short {
+  color: $rx-accent-node-dim;
+}
+
 /* The quoted message this one answers, as a band rather than a line of italics.
  *
  * RxOnly gives it `background-color: color-mix(in oklch, var(--color-bg-surface-alt)

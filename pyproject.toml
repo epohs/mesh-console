@@ -4,7 +4,7 @@ name = "mesh-console"
 # only copy the program can read: there is no build backend here and the project is
 # not installed, so importlib.metadata cannot see this field and neither can the
 # interface. This one is for anyone reading the file.
-version = "1.0.0"
+version = "1.12.2"
 description = "A terminal interface for reading a Meshtastic archive over SSH."
 readme = "README.md"
 license = { text = "AGPL-3.0-or-later" }

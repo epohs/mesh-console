@@ -29,6 +29,7 @@ from mesh_console.ui.format import (
   NOTE_SEPARATOR,
   format_message_notes,
   format_node_display_name,
+  format_node_identity_parts,
   format_outbound_glyph,
   format_reply_line,
   format_time_short,
@@ -798,10 +799,30 @@ class MessageHeader(Horizontal):
   everywhere, and it is applied to the name and not to the notes beside it. That
   is the one style here that cannot come from a rule on the label, because label
   and notes share a line — hence the component class.
+
+  **Two colours rather than one, since 2026-08-27: the identifier is bright and the
+  short name after it is dimmed.** `MBinNC Mobile 6 v4 2670 [NCMesh.net] (MBM6)` was
+  one uniform run of yellow forty-odd characters long, and Jason's report was that a
+  column of those read dimmer than the sidebar's names in the same colour — which they
+  are, because contrast is not the only thing that makes a run stand out and a long
+  even run has no anchor in it. Splitting it hands the eye a bright head and a quiet
+  tail, exactly the way `Node !ccc696cf (96cf)` reads in the log viewer.
+
+  **Which run gets the bright colour is decided by what is known, not by which column
+  it is.** `format_node_identity_parts` puts the most descriptive identifier the
+  archive has first — long name if there is one, else the short name, else the hex id —
+  and that half always takes `$rx-accent-node`. A node with no long name has its short
+  name in the full accent rather than in the dim, and `!5d81cc30` likewise; the dim is
+  for a short name that is a *second* naming of a node already named, which is the
+  same argument the log viewer's `--name` is written on.
   """
 
 
-  COMPONENT_CLASSES = {"message-header--node", "message-header--node-outbound"}
+  COMPONENT_CLASSES = {
+    "message-header--node",
+    "message-header--node-short",
+    "message-header--node-outbound",
+  }
 
 
   def __init__(self, message: dict[str, Any], outbound: bool = False) -> None:
@@ -826,14 +847,29 @@ class MessageHeader(Horizontal):
     # into the span when the row is built, and therefore still the unselected page
     # colour when anything is drawn behind it. A partial style is only what the rule
     # itself sets.
-    name = format_node_display_name(self.message)
-    if self.outbound:
-      name += format_outbound_glyph(self.app.monochrome)
+    name, short = format_node_identity_parts(self.message)
 
-    identity.append(name, style=self.get_component_rich_style(
-      "message-header--node-outbound" if self.outbound else "message-header--node",
-      partial=True,
-    ))
+    if self.outbound:
+      # **One colour for the whole identity on a message of yours, and the split above
+      # deliberately does not apply here.** `$rx-outbound` is not saying "this is a
+      # node", it is saying "this one is yours" — a fact about the message rather than
+      # about the naming — and half of it would be a second claim nobody made. There is
+      # no dimmed green in the palette either, and adding one to dim a run that is
+      # already the shortest name in the list would be a token earning nothing.
+      #
+      # The glyph rides on the tail so it lands after the parentheses rather than
+      # inside the name: `RX1 (RX1) ↑`, not `RX1 ↑ (RX1)`.
+      bright = dim = self.get_component_rich_style(
+        "message-header--node-outbound", partial=True
+      )
+      short += format_outbound_glyph(self.app.monochrome)
+    else:
+      bright = self.get_component_rich_style("message-header--node", partial=True)
+      dim = self.get_component_rich_style("message-header--node-short", partial=True)
+
+    identity.append(name, style=bright)
+    if short:
+      identity.append(short, style=dim)
 
     notes = format_message_notes(self.message)
     if notes:

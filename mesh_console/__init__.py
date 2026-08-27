@@ -17,10 +17,20 @@
 # same kind of fact. They are not related at all. The collector shows what that
 # confusion looks like — its package says 0.5.0 while its schema says 0.10.0.
 #
+# **1.12.2 is Jason's number and it is not the one this file would have reached on its
+# own.** 1.0.0 was the only value this ever held: the checkout, the pi and pyproject all
+# read 1.0.0 on 2026-08-27, and the ask that day was for `1.12.2` in as many words — a
+# jump of twelve minors and a patch, not the PATCH the rule below would have applied.
+# Recorded rather than reconciled: the number a reader sees in the menu is the one the
+# person who reads it asked for, and a version's only job is to be the same on both
+# sides of a conversation about it. What it does mean is that nothing can be inferred
+# from the distance between two of these; the git log is the only account of what
+# changed between them, which was already true and is now visibly true.
+#
 # What forces a bump: this is displayed in the ctrl+p menu, so a stale number is
 # visible in the interface rather than buried in a file nobody opens. MINOR for a
 # view or command that did not exist before, PATCH for a fix, MAJOR when the shape
 # of the interface changes. The same spirit as the rule mesh-collector's schema.sql
 # writes down for the schema, which is the one version in this suite that has never
 # been allowed to rot — because it has a consumer.
-__version__ = "1.0.0"
+__version__ = "1.12.2"

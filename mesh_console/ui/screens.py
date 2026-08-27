@@ -34,6 +34,68 @@ class MenuItem(ListItem):
 
 
 
+class MenuList(ListView):
+  """The menu's list, with the cursor joined end to end.
+
+  Textual's `ListView` stops at both ends — `action_cursor_up`/`down` pass
+  `wrap=False` to `loop_from_index`, so up on the first row and down on the last do
+  nothing at all. **On this list that is the wrong end of a real trade.** A list that
+  stops tells the reader where the edges are, which is worth having when the list is
+  hundreds of nodes and losing your place costs a scroll back; it is worth nothing when
+  the list is four commands entirely on screen, where the only thing stopping achieves is
+  that `up` from `View collector log` is a keypress that does nothing. Jason's, having
+  pressed it: up should reach `Quit`.
+
+  **Scoped to this list and deliberately not to `ListView` generally.** `#nodes` and
+  `#channels` are the same widget in the same app and must keep stopping, for the
+  reason just given — wrapping the node list would put the cursor on its last row for
+  pressing up once at its first.
+
+  **The step is written out rather than reached by calling Textual's own with the flag
+  flipped.** `action_cursor_up`/`down` there differ from this only in passing
+  `wrap=False` to `textual._loop.loop_from_index`, so the shortest version of this
+  class is two methods importing that — and it is a private module, which makes a
+  three-line loop over `children` the cheaper of the two dependencies. The `or 0` is
+  the other half of Textual's versions collapsed away: this list is never
+  unhighlighted, because `MenuScreen.on_mount` sets `index = 0` and nothing here can
+  clear it, so the "no cursor yet" branch has nothing to do.
+  """
+
+
+  def action_cursor_down(self) -> None:
+    self._step(1)
+
+
+  def action_cursor_up(self) -> None:
+    self._step(-1)
+
+
+  def _step(self, direction: int) -> None:
+    """One row along, wrapping, skipping anything disabled.
+
+    Disabled rows are skipped because `ListView` skips them and a subclass that did
+    not would be a different widget wearing the name. Nothing builds a disabled menu
+    row today — a command the console cannot run is left off the list rather than
+    shown greyed — so the guard is the base class's contract kept rather than a case
+    with a caller.
+
+    A menu with no rows leaves the cursor alone. It cannot happen while `action_menu`
+    builds the entries, and the alternative is an index into an empty list.
+    """
+    count = len(self.children)
+    if not count:
+      return
+
+    index = self.index or 0
+    for _ in range(count):
+      index = (index + direction) % count
+      if not self.children[index].disabled:
+        self.index = index
+        return
+
+
+
+
 class MenuScreen(ModalScreen[Optional[str]]):
   """What ctrl+p opens: a short list of commands, not a search box.
 
@@ -105,7 +167,7 @@ class MenuScreen(ModalScreen[Optional[str]]):
         # of line rather than as the same one turned inward.
         yield Rule(line_style="solid")
 
-      yield ListView(
+      yield MenuList(
         *(MenuItem(key, label) for key, label in self.entries),
         id="menu-list",
       )
@@ -117,7 +179,7 @@ class MenuScreen(ModalScreen[Optional[str]]):
     if self.title_text:
       self.query_one("#menu", Vertical).border_title = self.title_text
 
-    listing = self.query_one("#menu-list", ListView)
+    listing = self.query_one("#menu-list", MenuList)
     listing.focus()
     # A menu opens pointing at something, unlike the message list: every row
     # here is a command, and enter with no selection would mean nothing.

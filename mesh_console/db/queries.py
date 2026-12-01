@@ -198,13 +198,36 @@ def _message_table(is_dm: bool) -> tuple[str, str]:
 
 
 # How a peer is derived from a direct message row: the end of it that is not us.
-# Every row in direct_messages involves the local node — the collector archives an
-# inbound DM only when `to_id == local_node_id`, and an outbound row always has
-# `from_node = local` — so this is total over the table as it is actually written.
+# The collector archives an inbound DM only when `to_id == local_node_id`, and an
+# outbound row always has `from_node = local`, so every row involved the local node
+# *at the time*. The archive outlives the device, though: after a swap (rx1 → Echo
+# Base, 2026-12-01) a conversation between the old device and a third node is on
+# neither end of anything the current device has, and this CASE would file it
+# under its sender. So it is only total over `_LOCAL_DM_ROW`, and every query that
+# uses it is restricted by that first.
 _PEER_OF_ROW = "CASE WHEN from_node = ? THEN to_node ELSE from_node END"
+
+# A direct message the current device is on, at either end. Unqualified, like
+# `_PEER_OF_ROW`; `_local_dm_scope` is the qualified form for aliased queries.
+_LOCAL_DM_ROW = "? IN (from_node, to_node)"
+
+
+def _local_dm_scope(
+  conn: sqlite3.Connection, alias: str
+) -> tuple[list[str], list[Any]]:
+  """`_LOCAL_DM_ROW` against `meta.local_node_id`, for reads not handed the id.
+
+  Empty when the archive has named no device: there is nothing to restrict against
+  then, and showing every row is what this did before the restriction existed.
+  """
+  local_node_id = get_meta(conn, "local_node_id")
+  if not local_node_id:
+    return [], []
+  return [f"? IN ({alias}.from_node, {alias}.to_node)"], [local_node_id]
 
 
 def _scope_clauses(
+  conn: sqlite3.Connection,
   is_dm: bool,
   channel_index: Optional[int],
   peer: Optional[str],
@@ -221,15 +244,16 @@ def _scope_clauses(
   other is who it is addressed to. Two parameters, and the direct message branch
   ignores the channel index exactly as it did before.
 
-  The peer test names both ends. `(from_node = ? OR to_node = ?)` is redundant
-  today — one of the two is always the local node — but being explicit about both
-  ends costs one comparison and is what keeps this correct if a collector ever
-  archives a DM it merely overheard.
+  **Direct messages are always limited to the current device's**, with or without
+  a peer — see `_PEER_OF_ROW`. The peer test then names both ends, so a row is in
+  the thread when both the peer and this device are on it. Without that limit, a
+  previous device's conversation with a third node showed up in two threads.
   """
   parts: list[str] = []
   params: list[Any] = []
 
   if is_dm:
+    parts, params = _local_dm_scope(conn, "m")
     if peer is not None:
       parts.append("(m.from_node = ? OR m.to_node = ?)")
       params.extend((peer, peer))
@@ -327,11 +351,16 @@ def fetch_stats(
     total_direct_messages = conn.execute(
       "SELECT COUNT(*) AS count FROM direct_messages"
     ).fetchone()["count"]
+    # The drawn figure leaves out a previous device's conversations, as the list
+    # does; the archive figure keeps them, since they still count against pruning.
+    local_parts, local_params = _local_dm_scope(conn, "d")
+    local_filter = "".join(f" AND {part}" for part in local_parts)
     drawn_direct_messages = conn.execute(
       f"""
       SELECT COUNT(*) AS count FROM direct_messages d
-      WHERE {_drawn_rows("direct_messages", "d")}
-      """
+      WHERE {_drawn_rows("direct_messages", "d")}{local_filter}
+      """,
+      local_params,
     ).fetchone()["count"]
   else:
     total_direct_messages = 0
@@ -467,11 +496,14 @@ def fetch_unread_direct_count(
   # to the subquery's own row rather than to the one being counted.
   drawn = _drawn_rows("direct_messages", "d")
 
+  # Inbound means addressed to this device, not merely sent by someone else: a
+  # previous device's conversations are still in the archive and are not waiting
+  # here (see `_PEER_OF_ROW`).
   mine = ""
   params: list[Any] = []
   if local_node_id is not None:
-    mine = "d.from_node != ? AND "
-    params.append(local_node_id)
+    mine = "d.from_node != ? AND d.to_node = ? AND "
+    params.extend((local_node_id, local_node_id))
 
   if cursor is None:
     return conn.execute(
@@ -525,9 +557,11 @@ def fetch_conversations(
       -- COUNT and the MAX are over one set; a peer whose every row folded away
       -- would drop out, which cannot happen, because a reaction that has a parent
       -- in the archive has it in this same conversation.
+      -- Only this device's rows, which is what makes the peer CASE total.
       SELECT {_PEER_OF_ROW} AS peer, rx_time
       FROM direct_messages m
       WHERE {_drawn_rows("direct_messages", "m")}
+        AND {_LOCAL_DM_ROW}
     ) d
     -- The peer's own name, so a row can be rendered without a second read per
     -- conversation. Left, because a node that has never sent a NodeInfo is still
@@ -537,7 +571,7 @@ def fetch_conversations(
     GROUP BY d.peer, pn.short_name, pn.long_name
     ORDER BY newest_rx_time DESC, d.peer
     """,
-    (local_node_id,),
+    (local_node_id, local_node_id),
   ).fetchall()
 
   return [dict(row) for row in rows]
@@ -570,14 +604,16 @@ def fetch_unread_conversation_counts(
   # SQLite has no empty VALUES list, and a reader with nothing read yet is the
   # first run rather than an edge case. One row of nulls joins to no peer, so every
   # conversation falls through to its full count and there is one code path.
+  #
+  # The CTE's two `?` come first: the peer CASE, then `_LOCAL_DM_ROW`.
   if cursors:
     values = ", ".join("(?, ?, ?)" for _ in cursors)
-    params: list[Any] = [local_node_id]
+    params: list[Any] = [local_node_id, local_node_id]
     for peer, (rx_time, row_id) in cursors.items():
       params.extend((peer, rx_time, row_id))
   else:
     values = "(NULL, NULL, NULL)"
-    params = [local_node_id]
+    params = [local_node_id, local_node_id]
 
   # The join's own `?`, after the VALUES list in the text and so after those
   # parameters here. Same id as the one the CTE derives the peer with.
@@ -586,13 +622,14 @@ def fetch_unread_conversation_counts(
   rows = conn.execute(
     f"""
     WITH dm AS (
-      -- `reply_to` and `emoji` ride along for `_drawn_rows` below. The CTE itself
-      -- stays unfiltered so `peers` is every conversation the archive holds, which
-      -- keeps this map a superset of the list `fetch_conversations` renders — a
-      -- spare entry is ignored, a missing one would be a conversation whose badge
-      -- silently fell back to zero.
+      -- `reply_to` and `emoji` ride along for `_drawn_rows` below. The CTE is
+      -- filtered only to this device's rows, the same restriction
+      -- `fetch_conversations` starts from, so `peers` is still a superset of the
+      -- list it renders — a spare entry is ignored, a missing one would be a
+      -- conversation whose badge silently fell back to zero.
       SELECT id, rx_time, from_node, reply_to, emoji, {_PEER_OF_ROW} AS peer
       FROM direct_messages
+      WHERE {_LOCAL_DM_ROW}
     ),
     peers AS (SELECT DISTINCT peer FROM dm WHERE peer IS NOT NULL),
     position(peer, rx_time, row_id) AS (VALUES {values})
@@ -668,7 +705,7 @@ def fetch_message_page(
 
   limit = max(1, min(limit, max_messages))
 
-  scope_parts, scope_params = _scope_clauses(is_dm, channel_index, peer)
+  scope_parts, scope_params = _scope_clauses(conn, is_dm, channel_index, peer)
 
   where_parts: list[str] = list(scope_parts)
   params: list[Any] = list(scope_params)
@@ -974,7 +1011,7 @@ def newest_cursor(
   """
   table, _ = _message_table(is_dm)
 
-  parts, params = _scope_clauses(is_dm, channel_index, peer)
+  parts, params = _scope_clauses(conn, is_dm, channel_index, peer)
   where = ("WHERE " + " AND ".join(parts)) if parts else ""
 
   row = conn.execute(

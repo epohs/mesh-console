@@ -19,6 +19,7 @@ that module is the only one that knows a socket exists.
 from __future__ import annotations
 
 import sqlite3
+import sys
 import webbrowser
 
 from pathlib import Path
@@ -5983,6 +5984,17 @@ class MeshConsoleApp(App):
 
 def main() -> None:
   """Load configuration, open the archive, and hand it to the interface."""
+  # **Without a terminal the app cannot be stopped.** `ssh pi4 mesh-console` with
+  # no -t gives it pipes: it draws at 80x24, the far terminal echoes its mouse and
+  # key reports as text, and Ctrl-C arrives as a byte nobody reads rather than a
+  # signal, so the process runs on until someone kills it by pid. Refusing here,
+  # before anything is drawn, is the only point where saying so still works.
+  if not (sys.stdin.isatty() and sys.stdout.isatty()):
+    raise SystemExit(
+      "mesh-console: needs an interactive terminal. Over SSH, add -t: "
+      "ssh -t <host> mesh-console"
+    )
+
   Config.load()
 
   # Everything that can be wrong with the path or the schema surfaces here,
